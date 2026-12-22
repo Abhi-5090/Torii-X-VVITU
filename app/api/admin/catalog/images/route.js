@@ -13,13 +13,20 @@ const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 // Banners are wide photos; logos/icons and roadmap badges are small and often
 // transparent. WebP keeps the alpha channel either way.
 const BOXES = {
-    banner: { width: 1600, height: 1000 },
-    logo: { width: 600, height: 600 },
+    banner: { width: 1600, height: 1000, fit: 'inside', withoutEnlargement: true },
+    logo: { width: 600, height: 600, fit: 'inside', withoutEnlargement: true },
+    // A selection-process cover: cropped to exactly 16:9 around the most
+    // interesting part of the photo, so every carousel face is the same shape.
+    cover: { width: 1600, height: 900, fit: 'cover', position: sharp.strategy.attention },
+    // A selection-process attachment: a flyer / photo, or one page of a PDF
+    // (drawn in the admin's browser). Kept whole, never cropped, sharp enough
+    // to read on a large screen.
+    page: { width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true },
 };
 
 /**
  * Upload a catalogue picture. multipart/form-data: `image` (the file) and
- * `kind` ('banner' | 'logo'). Returns { src } to put in the form; the picture
+ * `kind` ('banner' | 'logo' | 'cover' | 'page'). Returns { src } to put in the form; the picture
  * is kept once a programme or course that uses it is saved.
  */
 export async function POST(request) {
@@ -36,7 +43,7 @@ export async function POST(request) {
     try {
         out = await sharp(Buffer.from(await file.arrayBuffer()), { density: 300 })
             .rotate()
-            .resize({ ...box, fit: 'inside', withoutEnlargement: true })
+            .resize(box)
             .webp({ quality: 86, alphaQuality: 100 })
             .toBuffer({ resolveWithObject: true });
     } catch (error) {

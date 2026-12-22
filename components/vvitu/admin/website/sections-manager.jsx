@@ -15,7 +15,7 @@ export default function SectionsManager({ hidden, processes, onChanged, onOpen, 
     const [off, setOff] = useState(() => new Set(hidden));
     const [busy, setBusy] = useState(null);
     const [banner, setBanner] = useState(null);
-    const liveProcesses = processes.filter((p) => p.visible).length;
+    const liveProcesses = processes.filter((p) => p.visible && !p.unpublished).length;
 
     const flip = async (key) => {
         const next = new Set(off);

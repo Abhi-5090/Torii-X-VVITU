@@ -4,6 +4,34 @@ import { AnimatePresence, motion, useScroll, useTransform, useReducedMotion } fr
 import { SelectionIcon } from './selection-icons';
 import { builtInProcesses } from '../../lib/site-view';
 import { toSiteProcess } from '../../lib/site-schema';
+import { formatClosesAt, formatOpensAt, liveRegistrationState } from '../../lib/process-form-schema';
+import dynamic from 'next/dynamic';
+import ProcessRegisterModal from './process-register-modal';
+
+// The attachment viewer (book page-turns) loads only when a student opens one.
+const AttachmentViewer = dynamic(() => import('./attachment-viewer'), { ssr: false });
+const StageResults = dynamic(() => import('./stage-results'), { ssr: false });
+
+// A stage's "Results" button (the modal itself loads on the first click).
+const IconResults = () => (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" /><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
+    </svg>
+);
+
+// On the cover: at most this many attachment chips; the rest behind "+N".
+const COVER_CHIPS = 2;
+
+const IconDoc = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h4" />
+    </svg>
+);
+const IconPhoto = () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" />
+    </svg>
+);
 
 // The selection process, drawn as a funnel rather than a plain timeline.
 //
@@ -33,11 +61,11 @@ import { toSiteProcess } from '../../lib/site-schema';
 //
 // Processes come from Admin → Website → Selection Process (`processes`, read
 // on the server; shape in lib/site-schema.js toSiteProcess — stage numbers,
-// funnel tiers and the meta counts are derived there, never typed in). With
-// ONE process the section is exactly the funnel above. With SEVERAL, a cube
-// sits above the funnel: each square face is one process, the cube turns to
-// the next every few seconds and the funnel below follows the face in front
-// (see ProcessCube).
+// funnel tiers and the meta counts are derived there, never typed in). Each
+// process leads with its 16:9 cover and a Register button (the form is built
+// per process in the admin — process-register-modal.jsx). With SEVERAL, the
+// covers sit on a turning prism (a pentagon for five) and the funnel below
+// follows the face in front (see ProcessShowcase).
 
 // Stage icons live in selection-icons.jsx, shared with the admin's stage editor.
 
@@ -64,29 +92,190 @@ const wavePath = (period, amp, baseline) => {
 const WAVE_SLOW = wavePath(480, 34, 128);
 const WAVE_FAST = wavePath(360, 22, 158);
 
-const FALLBACK = builtInProcesses().map(toSiteProcess);
+const FALLBACK = builtInProcesses().map((p) => toSiteProcess(p));
 
-// ── The cube ────────────────────────────────────────────────────────────────
+// ── Registration state on the visitor's clock ───────────────────────────────
 //
-// N square faces arranged round a vertical axis (a prism: 2 faces flip like a
-// card, 3 make a triangle, 4 a true cube). Each face is pushed out from the
-// centre by its apothem, (face / 2) / tan(π / N), written as a multiple of the
-// --sp-face size so one number works at every breakpoint.
+// The page is regenerated at most once a minute, so an opening or closing
+// time can pass while a stale page is open. After mount the state is
+// re-checked against the visitor's clock (the server enforces the same rule on
+// submit). Before mount the server's answer is used, so hydration matches.
+//   open   → Register button
+//   hold   → Register button too; it says how long until registrations open
+//   closed → nothing at all
+function useLiveState(reg) {
+    const [now, setNow] = useState(null);
+    useEffect(() => {
+        setNow(Date.now());
+        const t = window.setInterval(() => setNow(Date.now()), 15000);
+        return () => window.clearInterval(t);
+    }, []);
+    if (now === null) return reg?.state || 'off';
+    return liveRegistrationState(reg, now);
+}
+const showsButton = (state) => state === 'open' || state === 'hold';
+
+const IconArrow = ({ dir = 'right' }) => (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {dir === 'right' ? <path d="M5 12h14M13 6l6 6-6 6" /> : <path d="M19 12H5M11 6l-6 6 6 6" />}
+    </svg>
+);
+
+/** "Register Now" for one process (open or on hold), or nothing (off / closed). */
+function RegisterBar({ process, onRegister, compact = false }) {
+    const reg = process.registration;
+    const state = useLiveState(reg);
+    if (!showsButton(state)) return null;
+    const closes = formatClosesAt(reg.closesAt);
+    if (state === 'hold') {
+        const opens = formatOpensAt(reg.opensAt);
+        return (
+            <div className={`vvitu-sp-regbar is-hold${compact ? ' is-compact' : ''}`}>
+                <button type="button" className="vvitu-sp-register-btn" onClick={() => onRegister(process)}>
+                    <span>{reg.buttonLabel || 'Register Now'}</span>
+                    <IconArrow />
+                </button>
+                <span className="vvitu-sp-regbar-when">
+                    <span className="vvitu-sp-reg-pill is-hold"><i aria-hidden="true" />On hold</span>
+                    {opens ? `Opens ${opens}` : 'Opening soon'}
+                </span>
+            </div>
+        );
+    }
+    return (
+        <div className={`vvitu-sp-regbar${compact ? ' is-compact' : ''}`}>
+            <button type="button" className="vvitu-sp-register-btn" onClick={() => onRegister(process)}>
+                <span>{reg.buttonLabel || 'Register Now'}</span>
+                <IconArrow />
+            </button>
+            <span className="vvitu-sp-regbar-when">
+                <span className="vvitu-sp-reg-pill is-open"><i aria-hidden="true" />Open</span>
+                {closes ? `Closes ${closes}` : 'Registrations are open'}
+            </span>
+        </div>
+    );
+}
+
+/** The finish line of the funnel: register for the process just read (not when closed). */
+function RegisterCta({ process, onRegister }) {
+    const state = useLiveState(process.registration);
+    if (!showsButton(state)) return null;
+    return (
+        <div className="vvitu-sp-cta">
+            <div className="vvitu-sp-cta-text">
+                <span className="vvitu-sp-cta-kicker">{process.name}</span>
+                <h3>{state === 'hold' ? 'Registrations open soon' : 'Ready to start at stage 01?'}</h3>
+                <p>{state === 'hold'
+                    ? 'Read through the stages now — the Register button shows how long until registrations open.'
+                    : 'Registration takes a couple of minutes. Keep your registration ID — every update about the next stage is posted against it.'}</p>
+            </div>
+            <RegisterBar process={process} onRegister={onRegister} compact />
+        </div>
+    );
+}
+
+/**
+ * Everything written ON the cover, laid out on the VVITU × ToriiMinds banner
+ * template's own grid: the template keeps its logo row 6.5% in from the left
+ * at 8.7–19% of the height, and the company logo in the middle 28–72%. So
+ *   top right    — the attachments (flyers, PDFs; and "02/05" with several), on the logo row
+ *   bottom left  — name, subtitle and closing date, under the company logo
+ *   bottom right — Register (open, or on hold: it then says when it opens)
+ * all inset by the same 6.5% / 8.7% margins. Sizes are fractions of the cover
+ * width, so the layout is identical on every screen — only smaller.
+ */
+function CoverOverlay({ process: p, index, count, interactive, onRegister, onOpen }) {
+    const reg = p.registration;
+    const state = useLiveState(reg);
+    const closes = formatClosesAt(reg?.closesAt);
+    const opens = formatOpensAt(reg?.opensAt);
+    const files = p.attachments || [];
+    // Under the name: when it closes (open) or when it opens (on hold).
+    const when = state === 'open' && closes ? `Closes ${closes}` : state === 'hold' ? (opens ? `Opens ${opens}` : 'Registrations opening soon') : '';
+    return (
+        <>
+            {(files.length > 0 || count > 1) && (
+                <span className="vvitu-sp-ov-top">
+                    {/* The admin's flyers / PDFs: each opens the viewer. */}
+                    {files.slice(0, COVER_CHIPS).map((a, j) => (
+                        <button
+                            key={a.id}
+                            type="button"
+                            className="vvitu-sp-ov-file"
+                            tabIndex={interactive ? 0 : -1}
+                            onClick={(e) => { if (!interactive) return; e.stopPropagation(); onOpen(p, j); }}
+                            title={a.name}
+                            aria-label={`Open ${a.name} (${a.kind === 'pdf' ? `PDF, ${a.pages.length} page${a.pages.length === 1 ? '' : 's'}` : 'image'})`}
+                        >
+                            <span className="vvitu-sp-ov-file-icon">{a.kind === 'pdf' ? <IconDoc /> : <IconPhoto />}</span>
+                            <span className="vvitu-sp-ov-file-name">{a.name}</span>
+                        </button>
+                    ))}
+                    {files.length > COVER_CHIPS && (
+                        <button
+                            type="button"
+                            className="vvitu-sp-ov-file is-more"
+                            tabIndex={interactive ? 0 : -1}
+                            onClick={(e) => { if (!interactive) return; e.stopPropagation(); onOpen(p, COVER_CHIPS); }}
+                            aria-label={`${files.length - COVER_CHIPS} more attachment${files.length - COVER_CHIPS === 1 ? '' : 's'}`}
+                        >
+                            +{files.length - COVER_CHIPS}
+                        </button>
+                    )}
+                    {count > 1 && <span className="vvitu-sp-ov-index">{String(index + 1).padStart(2, '0')}<small>/{String(count).padStart(2, '0')}</small></span>}
+                </span>
+            )}
+            <span className="vvitu-sp-ov-bottom">
+                <span className="vvitu-sp-ov-card">
+                    <strong className="vvitu-sp-ov-name">{p.name}</strong>
+                    {(p.subtitle || when) && (
+                        <span className="vvitu-sp-ov-meta">
+                            {p.subtitle && <span>{p.subtitle}</span>}
+                            {when && <span className={`vvitu-sp-ov-closes${state === 'hold' ? ' is-hold' : ''}`}>{when}</span>}
+                        </span>
+                    )}
+                </span>
+                {showsButton(state) && (
+                    <button
+                        type="button"
+                        className="vvitu-sp-ov-register"
+                        tabIndex={interactive ? 0 : -1}
+                        onClick={(e) => { if (!interactive) return; e.stopPropagation(); onRegister(p); }}
+                        aria-label={`${reg.buttonLabel || 'Register Now'} — ${p.name}`}
+                    >
+                        <span>{reg.buttonLabel || 'Register Now'}</span>
+                        <span className="vvitu-sp-ov-arrow" aria-hidden="true"><IconArrow /><IconArrow /></span>
+                    </button>
+                )}
+            </span>
+        </>
+    );
+}
+
+// ── The carousel ────────────────────────────────────────────────────────────
+//
+// Every process leads with its 16:9 cover. With several, the covers sit on the
+// faces of a prism that turns round a vertical axis: 2 flip like a card, 3 make
+// a triangle, 4 a box, 5 a pentagon, and so on. Each face is pushed out from
+// the centre by its apothem, (width / 2) / tan(π / N), written as a multiple of
+// the --sp-face-w width so one number works at every breakpoint; the whole
+// prism is pulled back by the same amount, so the face in front lands at
+// exactly its drawn size and its neighbours peek in, smaller, at the sides.
 //
 // `turn` only ever counts up or down, never wraps, so going from the last
-// process to the first keeps turning the same way instead of spinning back
-// through every face.
+// process to the first keeps turning the same way instead of spinning back.
 //
-// Auto-turn runs only while the cube is on screen, not hovered or focused,
-// and until the visitor picks a process themselves — after that it is theirs.
-// Under prefers-reduced-motion it never turns by itself and switches without
-// the rotation.
+// It turns by itself while on screen, not hovered or focused, and until the
+// visitor picks a process (arrows, tabs, a side face or a swipe) — after that
+// it is theirs. Under prefers-reduced-motion it never turns by itself and
+// switches without the rotation.
 const TURN_MS = 5200;
 
-function ProcessCube({ processes, active, onPick }) {
+function ProcessShowcase({ processes, active, onPick, onRegister, onOpen }) {
     const n = processes.length;
+    const multi = n > 1;
     const angle = 360 / n;
-    const depth = n === 2 ? 0.001 : 0.5 / Math.tan(Math.PI / n);
+    const depth = n <= 2 ? 0.002 : 0.5 / Math.tan(Math.PI / n);
     const [turn, setTurn] = useState(active);
     const [paused, setPaused] = useState(false);
     const [inView, setInView] = useState(false);
@@ -95,12 +284,13 @@ function ProcessCube({ processes, active, onPick }) {
     const prefersReduced = useReducedMotion();
     const reduce = mounted && prefersReduced;
     const blockRef = useRef(null);
+    const swipe = useRef(null);
 
     useEffect(() => { setMounted(true); }, []);
 
     // Face in front for the current turn.
     const front = ((turn % n) + n) % n;
-    useEffect(() => { if (front !== active) onPick(front, false); }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (front !== active) onPick(front); }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
         const el = blockRef.current;
@@ -110,7 +300,7 @@ function ProcessCube({ processes, active, onPick }) {
         return () => io.disconnect();
     }, []);
 
-    const running = mounted && inView && !paused && !picked && !reduce;
+    const running = multi && mounted && inView && !paused && !picked && !reduce;
     useEffect(() => {
         if (!running) return undefined;
         const t = window.setTimeout(() => setTurn((x) => x + 1), TURN_MS);
@@ -119,72 +309,73 @@ function ProcessCube({ processes, active, onPick }) {
 
     // Shortest way round to face i.
     const goTo = (i) => {
+        if (!multi) return;
         setPicked(true);
         let delta = i - front;
         if (delta > n / 2) delta -= n;
         if (delta < -n / 2) delta += n;
         setTurn((x) => x + delta);
     };
+    const step = (d) => { if (multi) { setPicked(true); setTurn((x) => x + d); } };
 
-    const current = processes[front];
+    // Swipe on touch screens; a tap still reaches the face under the finger.
+    const onPointerDown = (e) => { swipe.current = { x: e.clientX, y: e.clientY }; };
+    const onPointerUp = (e) => {
+        const start = swipe.current;
+        swipe.current = null;
+        if (!start || !multi) return;
+        const dx = e.clientX - start.x;
+        if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(e.clientY - start.y)) {
+            step(dx < 0 ? 1 : -1);
+            swipe.current = 'swiped';
+        }
+    };
 
     return (
         <div
-            className={`vvitu-sp-switch${running ? ' is-running' : ''}`}
+            className={`vvitu-sp-show${multi ? ' is-multi' : ' is-single'}${running ? ' is-running' : ''}`}
             ref={blockRef}
+            style={{ '--sp-faces': n }}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}
         >
-            <div className="vvitu-sp-cube-scene" aria-hidden="true">
+            <div className="vvitu-sp-stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp}>
+                <div className="vvitu-sp-stage-glow" aria-hidden="true" />
                 <div
-                    className={`vvitu-sp-cube${reduce ? ' is-still' : ''}`}
-                    style={{ transform: `translateZ(calc(var(--sp-face) * ${-depth})) rotateY(${-turn * angle}deg)` }}
+                    className={`vvitu-sp-prism${reduce ? ' is-still' : ''}`}
+                    style={{ transform: `translateZ(calc(var(--sp-face-w) * ${-depth})) rotateY(${-turn * angle}deg)` }}
                 >
                     {processes.map((p, i) => (
                         <div
                             key={p.key}
-                            className={`vvitu-sp-face face-${i % 4}${i === front ? ' is-front' : ''}`}
-                            style={{ transform: `rotateY(${i * angle}deg) translateZ(calc(var(--sp-face) * ${depth}))` }}
-                            onClick={() => goTo(i)}
+                            className={`vvitu-sp-cover${i === front ? ' is-front' : ''}${p.cover ? '' : ' is-blank'} tone-${i % 4}`}
+                            style={{ transform: `rotateY(${i * angle}deg) translateZ(calc(var(--sp-face-w) * ${depth}))` }}
+                            onClick={() => { if (swipe.current !== 'swiped' && i !== front) goTo(i); }}
+                            aria-hidden={i === front ? undefined : 'true'}
                         >
-                            <span className="vvitu-sp-face-top">
-                                <span className="vvitu-sp-face-index">{String(i + 1).padStart(2, '0')}<small>/{String(n).padStart(2, '0')}</small></span>
-                                {p.badge && <span className="vvitu-sp-face-badge">{p.badge}</span>}
-                            </span>
-                            <span className="vvitu-sp-face-body">
-                                <strong>{p.name}</strong>
-                                {p.subtitle && <span>{p.subtitle}</span>}
-                            </span>
-                            <span className="vvitu-sp-face-stats">
-                                <span><b>{p.counts.stages}</b>Stages</span>
-                                {p.counts.rounds > 0 && <span><b>{p.counts.rounds}</b>Rounds</span>}
-                                {p.counts.gates > 0 && <span><b>{p.counts.gates}</b>Gates</span>}
-                            </span>
+                            {/* The cover as uploaded — no tint. Name, subtitle, attachments
+                                and Register sit on it in small glass pieces (CoverOverlay). */}
+                            {p.cover
+                                ? <img src={p.cover} alt={p.name} draggable="false" loading={i === front ? 'eager' : 'lazy'} />
+                                : <span className="vvitu-sp-cover-blank" aria-hidden="true" />}
+                            <CoverOverlay process={p} index={i} count={n} interactive={i === front} onRegister={onRegister} onOpen={onOpen} />
                         </div>
                     ))}
                 </div>
-                <span className="vvitu-sp-cube-shadow" />
+                {multi && (
+                    <>
+                        <button type="button" className="vvitu-sp-nav is-prev" onClick={() => step(-1)} aria-label="Previous process"><IconArrow dir="left" /></button>
+                        <button type="button" className="vvitu-sp-nav is-next" onClick={() => step(1)} aria-label="Next process"><IconArrow /></button>
+                    </>
+                )}
             </div>
 
-            <div className="vvitu-sp-switch-info">
-                <span className="vvitu-sp-switch-eyebrow">{n} selection processes running</span>
-                <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                        key={current.key}
-                        className="vvitu-sp-switch-current"
-                        initial={reduce ? false : { opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={reduce ? undefined : { opacity: 0, y: -8 }}
-                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                        aria-live="polite"
-                    >
-                        <h3>{current.name}{current.badge && <span className="vvitu-sp-face-badge">{current.badge}</span>}</h3>
-                        {current.subtitle && <p className="vvitu-sp-switch-sub">{current.subtitle}</p>}
-                        {current.intro && <p className="vvitu-sp-switch-intro">{current.intro}</p>}
-                    </motion.div>
-                </AnimatePresence>
+            {/* Several processes: one slim row of tabs to pick from (and the
+                time left before the next turn). One process: nothing below the
+                cover — everything is on it. */}
+            {multi && (
                 <div className="vvitu-sp-switch-tabs" role="tablist" aria-label="Selection processes">
                     {processes.map((p, i) => (
                         <button
@@ -197,12 +388,12 @@ function ProcessCube({ processes, active, onPick }) {
                         >
                             <span className="vvitu-sp-switch-tab-num">{String(i + 1).padStart(2, '0')}</span>
                             <span className="vvitu-sp-switch-tab-name">{p.name}</span>
-                            {/* Fills over TURN_MS while the cube is turning by itself. */}
+                            {/* Fills over TURN_MS while the carousel is turning by itself. */}
                             {i === front && running && <span key={turn} className="vvitu-sp-switch-progress" style={{ animationDuration: `${TURN_MS}ms` }} />}
                         </button>
                     ))}
                 </div>
-            </div>
+            )}
         </div>
     );
 }
@@ -210,6 +401,9 @@ function ProcessCube({ processes, active, onPick }) {
 const SelectionProcess = ({ processes }) => {
     const list = processes?.length ? processes : FALLBACK;
     const [active, setActive] = useState(0);
+    const [registering, setRegistering] = useState(null);
+    const [viewing, setViewing] = useState(null); // { process, start }
+    const [results, setResults] = useState(null); // { processId, step } — a stage's announced results
     const process = list[active] || list[0];
     const steps = process.steps;
     const multi = list.length > 1;
@@ -347,16 +541,16 @@ const SelectionProcess = ({ processes }) => {
             <div className="vvitu-sp-container">
                 <div className="vvitu-section-title">
                     <h2>Selection <span>Process</span></h2>
-                    {!multi && process.intro && <p>{process.intro}</p>}
+                    <p>{multi ? 'Every drive that is open right now — pick one to see each stage it puts you through, then register.' : 'Every stage, start to finish — exactly what each one asks of you.'}</p>
                 </div>
 
-                {multi && (
-                    <ProcessCube
-                        processes={list}
-                        active={active}
-                        onPick={(i) => { setActive(i); setActiveIdx(-1); }}
-                    />
-                )}
+                <ProcessShowcase
+                    processes={list}
+                    active={active}
+                    onPick={(i) => { setActive(i); setActiveIdx(-1); }}
+                    onRegister={setRegistering}
+                    onOpen={(p, start) => setViewing({ process: p, start })}
+                />
 
                 <div className="vvitu-sp-meta" role="list">
                     <span role="listitem"><strong>{process.counts.stages}</strong> {process.counts.stages === 1 ? 'Stage' : 'Stages'}</span>
@@ -428,12 +622,33 @@ const SelectionProcess = ({ processes }) => {
                                     </span>
 
                                     <article className="vvitu-sp-card">
-                                        <header className="vvitu-sp-card-head">
-                                            {s.kicker && <span className="vvitu-sp-kicker">{s.kicker}</span>}
-                                            <h3 className="vvitu-sp-title">
-                                                <span className="vvitu-sp-title-step">{s.step}</span>
-                                                {s.title}
-                                            </h3>
+                                        <header className={`vvitu-sp-card-head${s.results && process.id ? (s.isFinal ? ' has-results is-final' : ' has-results') : ''}`}>
+                                            <div className="vvitu-sp-card-head-text">
+                                                {s.kicker && <span className="vvitu-sp-kicker">{s.kicker}</span>}
+                                                <h3 className="vvitu-sp-title">
+                                                    <span className="vvitu-sp-title-step">{s.step}</span>
+                                                    {s.title}
+                                                </h3>
+                                            </div>
+                                            {/* The shortlist of this stage, once the admin has announced it.
+                                                On the FINAL stage it is the selection itself: the button reads
+                                                "Selected Students" and the list opens with confetti
+                                                (stage-results.jsx). Only the final stage does this. */}
+                                            {s.results && process.id && (
+                                                <button
+                                                    type="button"
+                                                    className={`vvitu-sp-results-btn${s.isFinal ? ' is-final' : ''}`}
+                                                    onClick={() => setResults({ processId: process.id, processName: process.name, step: s })}
+                                                    aria-haspopup="dialog"
+                                                    aria-label={s.isFinal
+                                                        ? `Selected students of ${process.name} — ${s.results.count} selected`
+                                                        : `Results of ${s.title} — ${s.results.count} shortlisted`}
+                                                >
+                                                    <span className="vvitu-sp-results-icon" aria-hidden="true"><IconResults /></span>
+                                                    <span>{s.isFinal ? 'Selected Students' : 'Results'}</span>
+                                                    {s.results.count > 0 && <b aria-hidden="true">{s.results.count.toLocaleString('en-IN')}</b>}
+                                                </button>
+                                            )}
                                         </header>
 
                                         {s.badges && (
@@ -489,7 +704,34 @@ const SelectionProcess = ({ processes }) => {
                 </motion.div>
                 </AnimatePresence>
                 </div>
+
+                {/* The finish line of the funnel: register for the process just read. */}
+                <RegisterCta process={process} onRegister={setRegistering} />
             </div>
+
+            {registering && (
+                <ProcessRegisterModal process={registering} onClose={() => setRegistering(null)} />
+            )}
+            <AnimatePresence>
+                {results && (
+                    <StageResults
+                        key={`${results.processId}/${results.step.id}`}
+                        processId={results.processId}
+                        processName={results.processName}
+                        step={results.step}
+                        final={Boolean(results.step.isFinal)}
+                        onClose={() => setResults(null)}
+                    />
+                )}
+            </AnimatePresence>
+            {viewing && (
+                <AttachmentViewer
+                    processName={viewing.process.name}
+                    attachments={viewing.process.attachments}
+                    start={viewing.start}
+                    onClose={() => setViewing(null)}
+                />
+            )}
         </section>
     );
 };

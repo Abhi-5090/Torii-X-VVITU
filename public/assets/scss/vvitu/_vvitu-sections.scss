@@ -10440,259 +10440,699 @@
 }
 
 // ---------------------------------------------------------------
-// Selection Process: several processes → the turning cube
-// (selection-process.jsx ProcessCube). Rendered only when Admin → Website has
-// more than one process switched on; with one, none of this is on the page.
+// Selection Process: the showcase (selection-process.jsx ProcessShowcase).
+// Every process leads with its 16:9 cover; with several, the covers sit on a
+// turning prism (a pentagon for five) whose neighbours peek in at the sides.
+// Below it, the info panel with the Register button and the process tabs.
 // Every selector is qualified under .vvitu-sp (§8.4b).
 // ---------------------------------------------------------------
-.vvitu-sp .vvitu-sp-switch {
-  --sp-face: 248px;
+.vvitu-sp .vvitu-sp-show {
+  // The width of one cover; its height is always 9/16 of it.
+  --sp-face-w: min(640px, 70vw);
   position: relative;
   z-index: 1;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 56px;
-  max-width: 920px;
-  margin: 8px auto 40px;
-  padding: 34px 40px;
-  // White card with the warm hairline — the same family as the stage cards
-  // below, rather than the cold slate glass.
-  background: var(--vvitu-white);
-  border: 1px solid var(--vvitu-border-coral);
-  border-radius: var(--vvitu-radius-big);
-  box-shadow: var(--vvitu-shadow-card);
+  margin: 6px auto 40px;
+
+  // One process: no prism, just the cover. --sp-face-w is only used for type
+  // sizes here, so it must stay a length (a % would resolve against height).
+  &.is-single { --sp-face-w: min(860px, calc(100vw - 32px)); }
 
   @media (max-width: 991px) {
-    gap: 36px;
-    padding: 28px 28px;
+    --sp-face-w: min(560px, 72vw);
   }
 
   @media (max-width: 767px) {
-    --sp-face: 200px;
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    gap: 26px;
+    --sp-face-w: 80vw;
     margin-bottom: 30px;
-    padding: 30px 18px 22px;
-    text-align: center;
-  }
 
-  @media (max-width: 380px) {
-    --sp-face: 176px;
   }
 }
 
-.vvitu-sp .vvitu-sp-cube-scene {
+.vvitu-sp .vvitu-sp-stage {
   position: relative;
-  width: var(--sp-face);
-  height: var(--sp-face);
-  perspective: 1100px;
-  // Leave room for the side faces that swing out past the square.
-  margin: 0 calc(var(--sp-face) * 0.12);
+  height: calc(var(--sp-face-w) * 0.5625);
+  perspective: 1900px;
+  perspective-origin: 50% 40%;
+  touch-action: pan-y;
+
+  // Side faces swing out past the container: clip them softly at the edges.
+  .vvitu-sp-show.is-multi & {
+    margin: 0 -24px;
+    overflow: hidden;
+    overflow: clip;
+    overflow-clip-margin: 40px;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 9%, #000 91%, transparent 100%);
+    padding: 0;
+  }
 }
 
-.vvitu-sp .vvitu-sp-cube {
+// One process: the stage is simply a 16:9 box — sized by its own width, never
+// by a calc on --sp-face-w (whose height would collapse to 0).
+.vvitu-sp .vvitu-sp-show.is-single {
+  .vvitu-sp-stage {
+    height: auto;
+    max-width: 860px;
+    margin: 0 auto;
+    aspect-ratio: 16 / 9;
+    perspective: none;
+  }
+
+  .vvitu-sp-prism {
+    left: 0;
+    width: 100%;
+    margin-left: 0;
+    transform: none !important;
+  }
+
+  .vvitu-sp-cover { transform: none !important; }
+}
+
+// A warm pool of light under the front cover.
+.vvitu-sp .vvitu-sp-stage-glow {
   position: absolute;
-  inset: 0;
+  left: 50%;
+  bottom: -6%;
+  width: calc(var(--sp-face-w) * 0.9);
+  height: 26%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--vvitu-border-coral), transparent);
+  filter: blur(14px);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.vvitu-sp .vvitu-sp-prism {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--sp-face-w);
+  height: 100%;
+  margin-left: calc(var(--sp-face-w) / -2);
   transform-style: preserve-3d;
-  transition: transform 1.05s cubic-bezier(0.65, 0, 0.35, 1);
+  transition: transform 1.1s cubic-bezier(0.65, 0, 0.35, 1);
 
   &.is-still { transition: none; }
 }
 
-.vvitu-sp .vvitu-sp-face {
+.vvitu-sp .vvitu-sp-cover {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 20px 20px 18px;
+  padding: 18px 20px 20px;
   color: var(--vvitu-white);
   text-align: left;
-  border-radius: 26px;
+  border-radius: 24px;
   background: var(--vvitu-gradient-primary);
-  box-shadow: var(--vvitu-shadow-coral-glow);
+  box-shadow: var(--vvitu-shadow-card);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  cursor: pointer;
   overflow: hidden;
   user-select: none;
-
-  // A soft sheen across the top-left of every face.
-  &::before {
+  cursor: pointer;
+  // Neighbours sit back in the shade; the front one is lit.
+  &::after {
     content: '';
     position: absolute;
-    inset: -40% 30% 45% -40%;
-    background: radial-gradient(circle, var(--vvitu-glass-sheen) 0%, transparent 70%);
-    opacity: 0.22;
+    inset: 0;
+    background: var(--vvitu-heading);
+    opacity: 0.38;
+    transition: opacity 0.9s ease;
     pointer-events: none;
   }
 
-  &.face-1 { background: linear-gradient(135deg, var(--vvitu-secondary) 0%, var(--vvitu-primary) 100%); }
-  &.face-2 { background: linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%); }
-  &.face-3 { background: linear-gradient(135deg, var(--vvitu-heading-alt) 0%, var(--vvitu-heading) 100%); }
+  &.is-front {
+    cursor: default;
+    box-shadow: var(--vvitu-shadow-coral-glow), var(--vvitu-shadow-card);
+
+    &::after { opacity: 0; }
+  }
+
+  > img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+
+  &.tone-1 { background: linear-gradient(135deg, var(--vvitu-secondary) 0%, var(--vvitu-primary) 100%); }
+  &.tone-2 { background: linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%); }
+  &.tone-3 { background: linear-gradient(135deg, var(--vvitu-heading-alt) 0%, var(--vvitu-heading) 100%); }
 
   @media (max-width: 767px) {
-    padding: 16px 16px 14px;
-    border-radius: 22px;
+    padding: 12px 14px 14px;
+    border-radius: 18px;
   }
 }
 
-.vvitu-sp .vvitu-sp-face-top {
-  position: relative;
+// No cover uploaded yet: the name, large, on the brand gradient.
+.vvitu-sp .vvitu-sp-cover-blank {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: calc(var(--sp-face-w) * 0.05) calc(var(--sp-face-w) * 0.05);
+}
+
+// ── On the cover (CoverOverlay) ─────────────────────────────────────────────
+// Positions are the banner template's own margins: 6.5% in from the sides
+// (where its logo row starts) and 8.7% from the top and bottom (where that
+// row sits). Every size is a fraction of the cover width (--sp-face-w), so the
+// pieces sit in exactly the same place on a phone as on a desktop.
+.vvitu-sp .vvitu-sp-cover {
+  --ov-x: 6.5%;
+  --ov-y: 8.7%;
+}
+
+.vvitu-sp .vvitu-sp-ov-top {
+  position: absolute;
+  z-index: 2;
+  top: 13.9%;            // centred on the template's logo row (8.7–19%)
+  right: var(--ov-x);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: calc(var(--sp-face-w) * 0.008);
+  transform: translateY(-50%);
 }
 
-.vvitu-sp .vvitu-sp-face-index {
-  font-family: var(--vvitu-font-heading);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+.vvitu-sp .vvitu-sp-ov-index,
+.vvitu-sp .vvitu-sp-ov-file {
+  display: inline-flex;
+  align-items: center;
+  height: clamp(20px, calc(var(--sp-face-w) * 0.034), 30px);
+  padding: 0 clamp(8px, calc(var(--sp-face-w) * 0.016), 14px);
+  font-size: clamp(9px, calc(var(--sp-face-w) * 0.0135), 12px);
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-radius: 999px;
+}
 
-  small {
-    font-size: 11px;
-    opacity: 0.72;
-    margin-left: 2px;
+// An attachment (flyer / PDF): a frosted chip with the admin's name; opens the viewer.
+.vvitu-sp .vvitu-sp-ov-file {
+  gap: clamp(4px, calc(var(--sp-face-w) * 0.007), 7px);
+  max-width: calc(var(--sp-face-w) * 0.24);
+  padding-left: clamp(4px, calc(var(--sp-face-w) * 0.006), 6px);
+  font-family: inherit;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-weight: 700;
+  color: var(--vvitu-heading);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background-color 0.2s ease;
+
+  &:hover {
+    background: var(--vvitu-white);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    transform: translateY(-1px);
+  }
+  &:active { transform: scale(0.97); }
+  &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 2px; }
+
+  &.is-more {
+    padding: 0 clamp(7px, calc(var(--sp-face-w) * 0.012), 11px);
+    color: var(--vvitu-primary);
   }
 }
 
-.vvitu-sp .vvitu-sp-face-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  font-size: 10.5px;
-  font-weight: 700;
+.vvitu-sp .vvitu-sp-ov-file-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: clamp(14px, calc(var(--sp-face-w) * 0.024), 21px);
+  height: clamp(14px, calc(var(--sp-face-w) * 0.024), 21px);
+  border-radius: 50%;
+  color: var(--vvitu-white);
+  background: var(--vvitu-gradient-primary);
+
+  svg { width: 62%; height: 62%; }
+}
+
+.vvitu-sp .vvitu-sp-ov-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// Not the front face of the carousel: the chips are just pictures.
+.vvitu-sp .vvitu-sp-cover:not(.is-front) .vvitu-sp-ov-file { pointer-events: none; }
+
+.vvitu-sp .vvitu-sp-ov-index {
+  color: var(--vvitu-heading);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--vvitu-primary);
-  background: var(--vvitu-white);
-  border-radius: 999px;
+
+  small { margin-left: 1px; opacity: 0.55; font-size: 0.85em; }
+}
+
+.vvitu-sp .vvitu-sp-ov-bottom {
+  position: absolute;
+  z-index: 2;
+  left: var(--ov-x);
+  right: var(--ov-x);
+  bottom: var(--ov-y);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(var(--sp-face-w) * 0.016);
+  pointer-events: none;
+
+  > * { pointer-events: auto; }
+}
+
+// Name + subtitle: a frosted card that reads on the white template and on
+// any photo, with the brand accent down its left edge.
+.vvitu-sp .vvitu-sp-ov-card {
+  position: relative;
+  min-width: 0;
+  max-width: 62%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--sp-face-w) * 0.003);
+  padding:
+    clamp(6px, calc(var(--sp-face-w) * 0.0115), 12px)
+    clamp(10px, calc(var(--sp-face-w) * 0.019), 18px)
+    clamp(6px, calc(var(--sp-face-w) * 0.0115), 12px)
+    clamp(13px, calc(var(--sp-face-w) * 0.024), 22px);
+  text-align: left;
+  color: var(--vvitu-heading);
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: clamp(10px, calc(var(--sp-face-w) * 0.017), 16px);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: clamp(5px, calc(var(--sp-face-w) * 0.009), 9px);
+    top: 22%;
+    bottom: 22%;
+    width: clamp(3px, calc(var(--sp-face-w) * 0.0045), 4px);
+    border-radius: 4px;
+    background: var(--vvitu-gradient-primary);
+  }
+}
+
+.vvitu-sp .vvitu-sp-ov-name {
+  font-family: var(--vvitu-font-heading);
+  font-size: clamp(13px, calc(var(--sp-face-w) * 0.027), 24px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--vvitu-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.vvitu-sp .vvitu-sp-face-body {
-  position: relative;
+.vvitu-sp .vvitu-sp-ov-meta {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(var(--sp-face-w) * 0.01);
+  font-size: clamp(9.5px, calc(var(--sp-face-w) * 0.0155), 13.5px);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--vvitu-body-alt);
+}
+
+.vvitu-sp .vvitu-sp-ov-closes {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  color: var(--vvitu-primary);
 
-  strong {
-    font-family: var(--vvitu-font-heading);
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 1.12;
-    letter-spacing: -0.01em;
-
-    @media (max-width: 767px) { font-size: 20px; }
+  &::before {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--vvitu-border-strong);
   }
 
-  span {
-    font-size: 12.5px;
-    font-weight: 500;
-    opacity: 0.9;
-  }
+  // Not enough room on a phone-sized cover; the form shows the date.
+  @media (max-width: 575px) { display: none; }
 }
 
-.vvitu-sp .vvitu-sp-face-stats {
+// Register — the arrow keeps travelling to the right, so it reads as "go".
+.vvitu-sp .vvitu-sp-ov-register {
   position: relative;
-  display: flex;
-  gap: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--vvitu-glass-border);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(6px, calc(var(--sp-face-w) * 0.011), 10px);
+  padding:
+    clamp(4px, calc(var(--sp-face-w) * 0.0065), 6px)
+    clamp(4px, calc(var(--sp-face-w) * 0.0065), 6px)
+    clamp(4px, calc(var(--sp-face-w) * 0.0065), 6px)
+    clamp(12px, calc(var(--sp-face-w) * 0.022), 20px);
+  font: inherit;
+  font-size: clamp(11px, calc(var(--sp-face-w) * 0.0175), 15px);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--vvitu-white);
+  background: var(--vvitu-gradient-primary);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 10px 26px rgba(226, 84, 76, 0.42);
+  cursor: pointer;
+  overflow: hidden;
+  animation: vvitu-sp-reg-glow 2.4s ease-in-out infinite;
+  transition: transform var(--vvitu-transition);
 
-  span {
-    display: flex;
-    flex-direction: column;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    opacity: 0.88;
+  // A sheen across the pill now and then.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, var(--vvitu-glass-sheen), transparent);
+    opacity: 0.6;
+    transform: skewX(-18deg);
+    animation: vvitu-sp-sheen 3.6s ease-in-out infinite;
+    pointer-events: none;
   }
 
-  b {
-    font-family: var(--vvitu-font-heading);
-    font-size: 20px;
-    font-weight: 700;
-    letter-spacing: 0;
-    line-height: 1.1;
+  &:hover {
+    transform: translateY(-2px);
+
+    .vvitu-sp-ov-arrow svg { animation-duration: 0.8s; }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vvitu-white);
+    outline-offset: 3px;
   }
 }
 
-.vvitu-sp .vvitu-sp-cube-shadow {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  bottom: -26px;
-  height: 18px;
+.vvitu-sp .vvitu-sp-ov-arrow {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(22px, calc(var(--sp-face-w) * 0.036), 32px);
+  height: clamp(22px, calc(var(--sp-face-w) * 0.036), 32px);
+  color: var(--vvitu-primary);
+  background: var(--vvitu-white);
   border-radius: 50%;
-  background: radial-gradient(closest-side, var(--vvitu-border-strong), transparent);
-  opacity: 0.8;
+  overflow: hidden;
+  // border-radius + overflow does not clip animated children inside the 3D
+  // carousel in Chrome; clip-path always does.
+  clip-path: circle(50%);
+
+  // Two identical arrows, one behind the other: the first glides out to the
+  // right while the second glides in from the left, then the loop restarts —
+  // so the circle is never empty and the arrow is always "going".
+  svg {
+    position: absolute;
+    top: 22.5%;
+    left: 22.5%;
+    width: 55%;
+    height: 55%;
+    --from: 0%;
+    animation: vvitu-sp-arrow-go 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+
+    & + svg { --from: -185%; }
+  }
 }
 
-.vvitu-sp .vvitu-sp-switch-info {
-  min-width: 0;
-  width: 100%;
+@keyframes vvitu-sp-arrow-go {
+  0%, 30% { transform: translateX(var(--from)); }
+  85%, 100% { transform: translateX(calc(var(--from) + 185%)); }
 }
 
-.vvitu-sp .vvitu-sp-switch-eyebrow {
-  display: inline-block;
-  margin-bottom: 10px;
+@keyframes vvitu-sp-reg-glow {
+  0%, 100% { box-shadow: 0 10px 26px rgba(226, 84, 76, 0.38); }
+  50% { box-shadow: 0 10px 34px rgba(226, 84, 76, 0.62); }
+}
+
+// The faces turned away are shaded; nothing on them can be pressed.
+.vvitu-sp .vvitu-sp-cover:not(.is-front) .vvitu-sp-ov-bottom > * { pointer-events: none; }
+
+// "On hold": amber, on the pill under the button and the date on the cover.
+.vvitu-sp .vvitu-sp-reg-pill.is-hold { color: var(--vvitu-warning-strong); background: rgba(245, 158, 11, 0.14); } // --vvitu-warning
+.vvitu-sp .vvitu-sp-ov-closes.is-hold { color: var(--vvitu-warning-strong); }
+
+// Registration state: a dot and a word. Green for open (the dot pulses),
+// red for closed. `is-glass` is the version that sits on a photo.
+.vvitu-sp .vvitu-sp-reg-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-radius: 999px;
+  white-space: nowrap;
+
+  i {
+    position: relative;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &.is-open {
+    color: var(--vvitu-success-strong);
+    background: var(--vvitu-success-tint);
+
+    i::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: currentColor;
+      animation: vvitu-sp-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+  }
+
+  &.is-closed {
+    color: var(--vvitu-danger-strong);
+    background: var(--vvitu-danger-tint);
+  }
+
+  &.is-glass {
+    color: var(--vvitu-white);
+    background: rgba(15, 23, 42, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+
+    &.is-open i { background: var(--vvitu-success); }
+    &.is-closed i { background: var(--vvitu-danger); }
+    &.is-open i::after { background: var(--vvitu-success); }
+  }
+}
+
+@keyframes vvitu-sp-ping {
+  0% { transform: scale(1); opacity: 0.75; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+// Prev / next on the edges of the front cover.
+.vvitu-sp .vvitu-sp-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--vvitu-heading);
+  background: var(--vvitu-white);
+  border: 1px solid var(--vvitu-border-coral);
+  border-radius: 50%;
+  box-shadow: var(--vvitu-shadow-card);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: color var(--vvitu-transition), background var(--vvitu-transition), transform var(--vvitu-transition);
+
+  &.is-prev { left: calc(50% - var(--sp-face-w) / 2 - 23px); }
+  &.is-next { right: calc(50% - var(--sp-face-w) / 2 - 23px); }
+
+  &:hover {
+    color: var(--vvitu-white);
+    background: var(--vvitu-primary);
+    transform: translateY(-50%) scale(1.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vvitu-primary);
+    outline-offset: 3px;
+  }
+
+  @media (max-width: 767px) {
+    width: 38px;
+    height: 38px;
+
+    &.is-prev { left: calc(50% - var(--sp-face-w) / 2 - 12px); }
+    &.is-next { right: calc(50% - var(--sp-face-w) / 2 - 12px); }
+  }
+}
+
+// Several processes: the tabs under the carousel (one slim row).
+.vvitu-sp .vvitu-sp-show > .vvitu-sp-switch-tabs {
+  justify-content: center;
+  max-width: 920px;
+  margin: 26px auto 0;
+
+  @media (max-width: 767px) {
+    justify-content: flex-start;
+    margin-top: 18px;
+  }
+}
+
+.vvitu-sp .vvitu-sp-regbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: 18px;
+
+  &.is-compact { margin-top: 0; }
+
+  @media (max-width: 767px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+}
+
+.vvitu-sp .vvitu-sp-regbar-when {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vvitu-body-alt);
+
+  @media (max-width: 767px) { justify-content: center; }
+}
+
+.vvitu-sp .vvitu-sp-register-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 13px 26px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--vvitu-white);
+  background: var(--vvitu-gradient-primary);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--vvitu-shadow-coral-glow);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform var(--vvitu-transition), box-shadow var(--vvitu-transition);
+
+  // A sheen that sweeps across now and then, so the button reads as live.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 40%;
+    background: linear-gradient(100deg, transparent, var(--vvitu-glass-sheen), transparent);
+    opacity: 0.55;
+    transform: skewX(-18deg);
+    animation: vvitu-sp-sheen 3.6s ease-in-out infinite;
+  }
+
+  svg { transition: transform var(--vvitu-transition); }
+
+  &:hover {
+    transform: translateY(-2px);
+
+    svg { transform: translateX(3px); }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--vvitu-primary);
+    outline-offset: 3px;
+  }
+}
+
+@keyframes vvitu-sp-sheen {
+  0%, 55% { left: -60%; }
+  100% { left: 130%; }
+}
+
+// The finish line: register for the process just read.
+.vvitu-sp .vvitu-sp-cta {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 920px;
+  margin: 46px auto 0;
+  padding: 26px 30px;
+  background: var(--vvitu-bg-warm-offwhite);
+  border: 1px solid var(--vvitu-border-coral);
+  border-radius: var(--vvitu-radius-big);
+  box-shadow: var(--vvitu-shadow-card);
+
+  h3 {
+    margin: 2px 0 6px;
+    font-family: var(--vvitu-font-heading);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+  }
+
+  p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--vvitu-body);
+  }
+
+  @media (max-width: 767px) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+    margin-top: 34px;
+    padding: 22px 18px;
+    text-align: center;
+  }
+}
+
+.vvitu-sp .vvitu-sp-cta-text { min-width: 0; }
+
+.vvitu-sp .vvitu-sp-cta-kicker {
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--vvitu-primary);
-}
-
-.vvitu-sp .vvitu-sp-switch-current {
-  min-height: 118px;
-
-  h3 {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin: 0 0 4px;
-    font-family: var(--vvitu-font-heading);
-    font-size: 26px;
-    font-weight: 700;
-    color: var(--vvitu-heading);
-
-    .vvitu-sp-face-badge {
-      color: var(--vvitu-white);
-      background: var(--vvitu-primary);
-    }
-  }
-
-  @media (max-width: 767px) {
-    min-height: 0;
-
-    h3 {
-      justify-content: center;
-      font-size: 21px;
-    }
-  }
-}
-
-.vvitu-sp .vvitu-sp-switch-sub {
-  margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--vvitu-body-alt);
-}
-
-.vvitu-sp .vvitu-sp-switch-intro {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--vvitu-body);
-
-  @media (max-width: 767px) { font-size: 13.5px; }
 }
 
 .vvitu-sp .vvitu-sp-switch-tabs {
@@ -10793,6 +11233,1649 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vvitu-sp .vvitu-sp-cube { transition: none; }
+  .vvitu-sp .vvitu-sp-prism { transition: none; }
   .vvitu-sp .vvitu-sp-switch-progress { display: none; }
+  .vvitu-sp .vvitu-sp-register-btn::before,
+  .vvitu-sp .vvitu-sp-reg-pill i::after,
+  .vvitu-sp .vvitu-sp-ov-register,
+  .vvitu-sp .vvitu-sp-ov-register::before,
+  .vvitu-sp .vvitu-sp-ov-arrow svg { animation: none; }
+}
+
+
+// ---------------------------------------------------------------
+// Selection Process: the registration form (process-register-modal.jsx).
+// Rendered into <body>, so its selectors hang off .vvitu-spr-overlay rather
+// than .vvitu-sp. Sits above the programme registration modal (2100).
+// ---------------------------------------------------------------
+.vvitu-spr-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--vvitu-font-primary);
+
+  @media (max-width: 575px) {
+    align-items: flex-end;
+    padding: 0;
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  // The pinned 16:9 cover is at most 44% of the screen's height, and the
+  // dialog is never wider than that cover — so on a short laptop screen the
+  // dialog narrows a little and the cover still fills it edge to edge.
+  max-width: min(680px, calc(44vh * 16 / 9 + 2px));
+  max-width: min(680px, calc(44dvh * 16 / 9 + 2px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  background: var(--vvitu-bg-body);
+  border: 1px solid var(--vvitu-border);
+  border-radius: 24px;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.32);
+
+  @media (max-width: 575px) {
+    max-width: 100%;
+    max-height: 94dvh;
+    border-radius: 22px 22px 0 0;
+  }
+}
+
+// The cover and title stay pinned at the top of the dialog; only the
+// questions under them scroll (no visible scroll bar), and the Submit bar
+// stays at the bottom. The cover is always shown whole and edge to edge —
+// never cropped or shaded (a blurred copy fills any gap if an old cover is
+// not exactly 16:9).
+.vvitu-spr-overlay .vvitu-spr-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  // Scrolls by wheel, touch and keyboard, but shows no bar.
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar { display: none; width: 0; height: 0; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  transition: box-shadow 0.2s ease;
+
+  &.has-cover {
+    background: var(--vvitu-white);
+    border-bottom: 1px solid var(--vvitu-border);
+  }
+
+  // Content has scrolled under it: a soft shadow marks the edge.
+  &.is-scrolled { box-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.35); }
+
+  // No cover: the brand gradient with the title in white.
+  &.is-blank {
+    display: flex;
+    align-items: flex-end;
+    min-height: 120px;
+    color: var(--vvitu-white);
+    background: var(--vvitu-gradient-primary);
+
+    @media (max-width: 575px) { min-height: 104px; }
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-head-media {
+  position: relative;
+  // Always the full width of the dialog, at exactly 16:9.
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--vvitu-bg-section);
+
+  img {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .vvitu-spr-head-blur {
+    object-fit: cover;
+    filter: blur(18px) saturate(1.1);
+    transform: scale(1.15);
+    opacity: 0.55;
+  }
+  .vvitu-spr-head-img { object-fit: contain; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-head-text {
+  position: relative;
+  min-width: 0;
+  padding: 14px 24px 16px;
+
+  h3 {
+    margin: 2px 0 0;
+    font-family: var(--vvitu-font-heading);
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--vvitu-heading);
+  }
+
+  .is-blank & {
+    padding: 18px 64px 18px 22px;
+    h3 { font-size: 24px; color: var(--vvitu-white); }
+  }
+
+  @media (max-width: 575px) {
+    padding: 12px 16px 14px;
+    h3 { font-size: 19px; }
+    .is-blank & { padding: 14px 60px 14px 16px; h3 { font-size: 20px; } }
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--vvitu-primary);
+  .is-blank & { color: var(--vvitu-white); opacity: 0.85; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vvitu-body-alt);
+  .is-blank & { color: var(--vvitu-white); opacity: 0.9; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--vvitu-white);
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background var(--vvitu-transition);
+
+  &:hover { background: var(--vvitu-primary); }
+  &:focus-visible { outline: 2px solid var(--vvitu-white); outline-offset: 2px; }
+
+  @media (max-width: 575px) { top: 10px; right: 10px; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+// The scroll area (.vvitu-spr-scroll) scrolls; the body just flows in it.
+.vvitu-spr-overlay .vvitu-spr-body {
+  flex: 1 0 auto;
+  padding: 20px 24px 24px;
+
+  @media (max-width: 575px) { padding: 16px 16px 20px; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-intro {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  color: var(--vvitu-body-alt);
+
+  em { font-style: normal; font-weight: 700; color: var(--vvitu-primary); }
+  strong { color: var(--vvitu-heading); }
+}
+
+.vvitu-spr-overlay .vvitu-spr-banner {
+  margin-bottom: 16px;
+  padding: 11px 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--vvitu-danger-strong);
+  background: var(--vvitu-danger-tint);
+  border: 1px solid var(--vvitu-danger-border);
+  border-radius: 12px;
+}
+
+.vvitu-spr-overlay .vvitu-spr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 16px;
+
+  @media (max-width: 575px) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  grid-column: 1 / -1;
+
+  &.is-half { grid-column: auto; }
+
+  @media (max-width: 575px) { &.is-half { grid-column: 1 / -1; } }
+
+  input[type='text'], input[type='email'], input[type='tel'], input[type='number'], input[type='date'], input[type='url'],
+  select, textarea {
+    width: 100%;
+    padding: 11px 13px;
+    font: inherit;
+    font-size: 14.5px;
+    color: var(--vvitu-heading);
+    background: var(--vvitu-white);
+    border: 1.5px solid var(--vvitu-border);
+    border-radius: 12px;
+    outline: none;
+    transition: border-color var(--vvitu-transition), box-shadow var(--vvitu-transition);
+
+    &::placeholder { color: var(--vvitu-muted); }
+
+    &:focus {
+      border-color: var(--vvitu-primary);
+      box-shadow: 0 0 0 3px var(--vvitu-bg-coral-tint);
+    }
+  }
+
+  textarea { resize: vertical; min-height: 96px; line-height: 1.5; }
+
+  &.has-error {
+    input, select, textarea { border-color: var(--vvitu-danger); }
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-select {
+  position: relative;
+
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 36px;
+    cursor: pointer;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 15px;
+    width: 8px;
+    height: 8px;
+    margin-top: -6px;
+    border-right: 2px solid var(--vvitu-body-alt);
+    border-bottom: 2px solid var(--vvitu-body-alt);
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vvitu-heading);
+
+  em { font-style: normal; margin-left: 3px; color: var(--vvitu-primary); }
+  small { font-weight: 500; color: var(--vvitu-muted); }
+}
+
+.vvitu-spr-overlay .vvitu-spr-help { font-size: 12px; color: var(--vvitu-muted); }
+
+.vvitu-spr-overlay .vvitu-spr-error { font-size: 12px; font-weight: 600; color: var(--vvitu-danger-strong); }
+
+// Radio and checkbox answers as tappable chips.
+.vvitu-spr-overlay .vvitu-spr-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vvitu-spr-overlay .vvitu-spr-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px 9px 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--vvitu-body);
+  background: var(--vvitu-white);
+  border: 1.5px solid var(--vvitu-border);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color var(--vvitu-transition), background var(--vvitu-transition), color var(--vvitu-transition);
+
+  input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  &:hover { border-color: var(--vvitu-border-coral); }
+
+  &:focus-within { box-shadow: 0 0 0 3px var(--vvitu-bg-coral-tint); border-color: var(--vvitu-primary); }
+
+  &.is-on {
+    color: var(--vvitu-heading);
+    background: var(--vvitu-bg-coral-tint);
+    border-color: var(--vvitu-primary);
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-choice-mark {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--vvitu-border-strong);
+  border-radius: 50%;
+  transition: all var(--vvitu-transition);
+
+  input[type='checkbox'] + & { border-radius: 5px; }
+
+  .is-on & {
+    border-color: var(--vvitu-primary);
+    background: var(--vvitu-primary);
+    box-shadow: inset 0 0 0 3px var(--vvitu-white);
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.vvitu-spr-overlay .vvitu-spr-foot {
+  // Pinned to the bottom of the dialog while the cover and questions scroll.
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--vvitu-white);
+  border-top: 1px solid var(--vvitu-border);
+
+  @media (max-width: 575px) {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+
+    .vvitu-spr-submit { flex: 1; }
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-cancel {
+  padding: 12px 20px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--vvitu-body);
+  background: none;
+  border: 1.5px solid var(--vvitu-border);
+  border-radius: 999px;
+  cursor: pointer;
+
+  &:hover { border-color: var(--vvitu-border-strong); color: var(--vvitu-heading); }
+}
+
+.vvitu-spr-overlay .vvitu-spr-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 26px;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--vvitu-white);
+  background: var(--vvitu-gradient-primary);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--vvitu-shadow-coral-glow);
+  cursor: pointer;
+  transition: transform var(--vvitu-transition), opacity var(--vvitu-transition);
+
+  &:hover:not(:disabled) { transform: translateY(-1px); }
+  &:disabled { opacity: 0.75; cursor: progress; }
+  &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 3px; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: var(--vvitu-white);
+  border-radius: 50%;
+  animation: vvitu-spr-spin 0.8s linear infinite;
+}
+
+@keyframes vvitu-spr-spin { to { transform: rotate(360deg); } }
+
+// After submitting.
+.vvitu-spr-overlay .vvitu-spr-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 30px 26px 28px;
+  text-align: center;
+
+  h4 {
+    margin: 16px 0 6px;
+    font-family: var(--vvitu-font-heading);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+  }
+
+  .vvitu-spr-submit { margin-top: 8px; min-width: 160px; }
+}
+
+.vvitu-spr-overlay .vvitu-spr-done-tick {
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  color: var(--vvitu-white);
+  background: linear-gradient(135deg, var(--vvitu-success) 0%, var(--vvitu-success-strong) 100%);
+  border-radius: 50%;
+  box-shadow: 0 12px 30px var(--vvitu-success-tint);
+}
+
+.vvitu-spr-overlay .vvitu-spr-done-lead { margin: 0 0 12px; font-size: 14px; color: var(--vvitu-body); }
+
+.vvitu-spr-overlay .vvitu-spr-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 18px;
+  background: var(--vvitu-bg-warm-offwhite);
+  border: 1.5px dashed var(--vvitu-primary);
+  border-radius: 14px;
+
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--vvitu-heading);
+    background: none;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 10px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--vvitu-primary);
+    background: var(--vvitu-white);
+    border: 1px solid var(--vvitu-border-coral);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+}
+
+.vvitu-spr-overlay .vvitu-spr-done-msg {
+  max-width: 460px;
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--vvitu-body);
+}
+
+.vvitu-spr-overlay .vvitu-spr-done-tip { margin: 10px 0 16px; font-size: 12.5px; color: var(--vvitu-muted); }
+
+// ── Registration modal: on hold (countdown to "Opens at") / closed ──
+.vvitu-spr-overlay .vvitu-spr-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 30px 26px 28px;
+  text-align: center;
+
+  h4 {
+    margin: 16px 0 6px;
+    font-family: var(--vvitu-font-heading);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+  }
+  .vvitu-spr-done-tip { margin-top: 4px; }
+}
+.vvitu-spr-overlay .vvitu-spr-wait-icon {
+  width: 66px;
+  height: 66px;
+  display: grid;
+  place-items: center;
+  color: var(--vvitu-white);
+  border-radius: 50%;
+  background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%); // --vvitu-warning
+  box-shadow: 0 12px 30px rgba(245, 158, 11, 0.3);
+  .is-closed & { background: linear-gradient(135deg, var(--vvitu-danger) 0%, var(--vvitu-danger-strong) 100%); box-shadow: none; }
+}
+.vvitu-spr-overlay .vvitu-spr-wait-lead {
+  max-width: 440px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--vvitu-body);
+  strong { color: var(--vvitu-heading); }
+}
+.vvitu-spr-overlay .vvitu-spr-countdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  margin: 2px 0 14px;
+}
+.vvitu-spr-overlay .vvitu-spr-countdown-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 4px 10px;
+  border-radius: 14px;
+  background: var(--vvitu-bg-warm-offwhite);
+  border: 1px solid var(--vvitu-border-coral);
+
+  b {
+    font-family: var(--vvitu-font-heading);
+    font-size: clamp(24px, 6vw, 32px);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--vvitu-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  small {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--vvitu-muted);
+  }
+}
+.vvitu-spr-overlay .vvitu-spr-wait-when {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--vvitu-body);
+  strong { color: var(--vvitu-heading); }
+}
+
+// The submit button turns secondary when a WhatsApp Join button is the main action.
+.vvitu-spr-overlay .vvitu-spr-submit.is-quiet {
+  color: var(--vvitu-heading);
+  background: transparent;
+  border: 1px solid var(--vvitu-border);
+  box-shadow: none;
+  &:hover { background: var(--vvitu-bg-section); }
+}
+
+// ── Registration modal: WhatsApp invite on the "You are registered!" screen ──
+.vvitu-spr-overlay .vvitu-spr-wa {
+  width: 100%;
+  max-width: 440px;
+  margin: 20px auto 0;
+  padding: 16px 18px 18px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(37, 211, 102, 0.13), rgba(37, 211, 102, 0.05)); // --vvitu-whatsapp
+  border: 1.5px solid rgba(37, 211, 102, 0.42); // --vvitu-whatsapp
+  text-align: center;
+
+  &.is-nudge { border-color: var(--vvitu-warning, #F59E0B); box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.16); }
+}
+.vvitu-spr-overlay .vvitu-spr-wa-title {
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vvitu-whatsapp-hover);
+}
+.vvitu-spr-overlay .vvitu-spr-wa-text {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--vvitu-body);
+  overflow-wrap: anywhere;
+  strong { color: var(--vvitu-heading); }
+}
+.vvitu-spr-overlay .vvitu-spr-wa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 20px;
+  border-radius: 13px;
+  background: var(--vvitu-whatsapp);
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-decoration: none;
+  box-shadow: 0 10px 24px rgba(37, 211, 102, 0.3); // --vvitu-whatsapp
+  animation: vvituJoinPulse 2.2s ease-in-out infinite;
+  transition: transform 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+
+  svg { flex: none; }
+  &:hover,
+  &:focus-visible {
+    color: #FFFFFF;
+    background: var(--vvitu-whatsapp-hover);
+    transform: translateY(-2px);
+    animation: none;
+    .vvitu-spr-wa-arrow { transform: translateX(3px); }
+  }
+  &:focus-visible { outline: 2px solid var(--vvitu-whatsapp-hover); outline-offset: 3px; }
+  .vvitu-spr-wa.is-joined & { animation: none; }
+}
+.vvitu-spr-overlay .vvitu-spr-wa-arrow { transition: transform 0.22s ease; }
+.vvitu-spr-overlay .vvitu-spr-wa-warn {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--vvitu-warning-strong, #B45309);
+}
+@media (max-width: 480px) {
+  .vvitu-spr-overlay .vvitu-spr-wa { padding: 14px 14px 16px; }
+  .vvitu-spr-overlay .vvitu-spr-wa-btn { font-size: 14px; min-height: 48px; padding: 11px 14px; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-spr-overlay .vvitu-spr-wa-btn { animation: none; }
+}
+
+// ── Registration modal: "Eligible candidates only" (USN check first) ──
+.vvitu-spr-overlay .vvitu-spr-elig-intro {
+  margin-bottom: 18px;
+  p { margin: 10px 0 0; font-size: 14px; line-height: 1.55; color: var(--vvitu-body-alt); strong { color: var(--vvitu-heading); } }
+}
+.vvitu-spr-overlay .vvitu-spr-elig-badge {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.02em; color: var(--vvitu-primary);
+  background: var(--vvitu-bg-coral-tint); border: 1px solid var(--vvitu-border-coral);
+}
+.vvitu-spr-overlay .vvitu-spr-usn {
+  input[type='text'] {
+    padding: 14px 16px; font-size: 18px; font-weight: 700; letter-spacing: 0.08em; font-variant-numeric: tabular-nums;
+    &::placeholder { font-weight: 500; letter-spacing: 0.04em; }
+  }
+}
+.vvitu-spr-overlay .vvitu-spr-elig-result {
+  display: flex; flex-direction: column; gap: 3px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.5;
+  strong { font-size: 14px; }
+  &.is-not { color: var(--vvitu-danger-strong); background: var(--vvitu-danger-tint); border: 1px solid var(--vvitu-danger-border); }
+  &.is-dup { color: var(--vvitu-warning-strong); background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); }
+  &.is-field { color: var(--vvitu-danger-strong); background: var(--vvitu-danger-tint); border: 1px solid var(--vvitu-danger-border); }
+}
+.vvitu-spr-overlay .vvitu-spr-elig-card {
+  margin-bottom: 18px; padding: 14px 16px; border-radius: 14px;
+  background: var(--vvitu-success-tint); border: 1px solid rgba(22, 163, 74, 0.25);
+  animation: vvitu-spr-elig-in 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes vvitu-spr-elig-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.vvitu-spr-overlay .vvitu-spr-elig-card-head {
+  display: flex; align-items: center; gap: 12px;
+  > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  strong { font-size: 15px; color: var(--vvitu-success-strong); }
+  span { font-size: 12.5px; color: var(--vvitu-body-alt); }
+}
+.vvitu-spr-overlay .vvitu-spr-elig-tick {
+  display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; color: var(--vvitu-white); background: var(--vvitu-success);
+  svg { width: 18px; height: 18px; }
+}
+.vvitu-spr-overlay .vvitu-spr-elig-change {
+  margin-left: auto; padding: 5px 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.7);
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--vvitu-body-alt); cursor: pointer;
+  &:hover { color: var(--vvitu-primary); }
+}
+.vvitu-spr-overlay .vvitu-spr-elig-details {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 0;
+  > div { padding: 8px 10px; border-radius: 10px; background: var(--vvitu-white); min-width: 0; }
+  dt { font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--vvitu-muted); }
+  dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; color: var(--vvitu-heading); overflow-wrap: anywhere; }
+}
+.vvitu-spr-overlay .vvitu-spr-intro-head { display: block; margin-bottom: 2px; font-size: 14.5px; color: var(--vvitu-heading); }
+@media (prefers-reduced-motion: reduce) { .vvitu-spr-overlay .vvitu-spr-elig-card { animation: none; } }
+
+// ── Registration modal: "File upload" question (resume…) ──
+.vvitu-spr-overlay .vvitu-spr-file {
+  position: relative;
+  .vvitu-spr-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .vvitu-spr-error { display: block; margin-top: 6px; }
+}
+.vvitu-spr-overlay .vvitu-spr-file-drop {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer;
+  border: 1.5px dashed var(--vvitu-border-strong); border-radius: 12px; background: var(--vvitu-bg-section);
+  transition: border-color var(--vvitu-transition), background var(--vvitu-transition);
+  &:hover { border-color: var(--vvitu-primary); background: var(--vvitu-bg-coral-tint); }
+}
+.vvitu-spr-overlay .vvitu-spr-file.is-over .vvitu-spr-file-drop { border-color: var(--vvitu-primary); background: var(--vvitu-bg-coral-tint); }
+.vvitu-spr-overlay .vvitu-spr-file.is-invalid .vvitu-spr-file-drop { border-color: var(--vvitu-danger); background: var(--vvitu-danger-tint); }
+.vvitu-spr-overlay .vvitu-spr-file-input:focus-visible + .vvitu-spr-file-drop,
+.vvitu-spr-overlay .vvitu-spr-file-input:focus-visible + .vvitu-spr-file-chip { outline: 2px solid var(--vvitu-primary); outline-offset: 2px; }
+.vvitu-spr-overlay .vvitu-spr-file-icon {
+  display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 11px;
+  color: var(--vvitu-primary); background: var(--vvitu-white); border: 1px solid var(--vvitu-border);
+  &.is-done { color: var(--vvitu-white); background: var(--vvitu-success); border-color: transparent; }
+}
+.vvitu-spr-overlay .vvitu-spr-file-meta {
+  display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0;
+  strong { font-size: 14px; font-weight: 600; color: var(--vvitu-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; u { color: var(--vvitu-primary); text-underline-offset: 2px; } }
+  small { font-size: 12px; color: var(--vvitu-muted); }
+}
+.vvitu-spr-overlay .vvitu-spr-file-bar {
+  display: block; height: 6px; border-radius: 99px; background: var(--vvitu-border); overflow: hidden;
+  i { display: block; height: 100%; border-radius: inherit; background: var(--vvitu-gradient-primary); transition: width 0.15s; }
+}
+.vvitu-spr-overlay .vvitu-spr-file-chip {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  background: var(--vvitu-success-tint); border: 1px solid rgba(22, 163, 74, 0.25);
+  .vvitu-spr-file-meta small { color: var(--vvitu-success-strong); }
+  button {
+    flex-shrink: 0; padding: 6px 10px; border: 0; border-radius: 8px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 700;
+    color: var(--vvitu-body-alt); background: var(--vvitu-white);
+    &:hover { color: var(--vvitu-primary); }
+    &.is-remove:hover { color: var(--vvitu-danger-strong); }
+  }
+}
+@media (max-width: 575px) {
+  .vvitu-spr-overlay .vvitu-spr-file-chip { flex-wrap: wrap; .vvitu-spr-file-meta { flex-basis: calc(100% - 52px); } }
+}
+
+
+// ---------------------------------------------------------------
+// Attachment viewer (components/vvitu/attachment-viewer.jsx)
+// A flyer is shown whole; a PDF of 2+ pages is a book whose pages turn in 3D
+// over the spine as they are dragged. Rendered into <body>, above the
+// registration popup.
+// ---------------------------------------------------------------
+.vvitu-av-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2300;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(120% 90% at 50% 40%, rgba(30, 38, 62, 0.94), rgba(8, 11, 22, 0.97));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-family: var(--vvitu-font-primary);
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vvitu-av-overlay .vvitu-av-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  padding-top: max(14px, env(safe-area-inset-top, 0px));
+
+  @media (max-width: 575px) { padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top, 0px)); gap: 10px; }
+}
+
+.vvitu-av-overlay .vvitu-av-title {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+
+  strong {
+    font-family: var(--vvitu-font-heading);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    @media (max-width: 575px) { font-size: 15px; }
+  }
+}
+
+.vvitu-av-overlay .vvitu-av-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vvitu-av-overlay .vvitu-av-meta {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.vvitu-av-overlay .vvitu-av-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vvitu-av-overlay .vvitu-av-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+  background: var(--vvitu-gradient-primary);
+  box-shadow: 0 8px 20px rgba(226, 84, 76, 0.3);
+  transition: transform 0.16s ease, filter 0.16s ease;
+
+  &:hover { color: #fff; filter: brightness(1.06); }
+  &:active { transform: scale(0.97); }
+  &.is-ghost { background: rgba(255, 255, 255, 0.1); box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.18); }
+  &.is-ghost:hover { background: rgba(255, 255, 255, 0.16); }
+
+  @media (max-width: 575px) {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+    span { display: none; }
+  }
+}
+
+.vvitu-av-overlay .vvitu-av-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+
+  &:hover { background: rgba(255, 255, 255, 0.2); }
+  &:active { transform: scale(0.94); }
+  &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+}
+
+// Several attachments: tabs under the header.
+.vvitu-av-overlay .vvitu-av-tabs {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+
+  @media (max-width: 575px) { justify-content: flex-start; }
+
+  button {
+    flex-shrink: 0;
+    max-width: 220px;
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.75);
+    background: transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+
+    &:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    &.is-active { color: var(--vvitu-heading); background: #fff; border-color: #fff; }
+  }
+}
+
+.vvitu-av-overlay .vvitu-av-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  // Room above and below for the turning page, which leans toward the viewer.
+  padding: 16px 72px 18px;
+
+  @media (max-width: 767px) { padding: 10px 14px 12px; }
+}
+
+.vvitu-av-overlay .vvitu-av-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+// One page: shown whole, nothing moves.
+.vvitu-av-overlay .vvitu-av-single {
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+
+  img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+}
+
+// ── The book (drawn on a canvas — see FlipBook) ──
+.vvitu-av-overlay .vvitu-av-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;           // the page follows the finger; no scroll / zoom
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+
+  &:active { cursor: grabbing; }
+}
+
+// The book's shadow on the table; moved by FlipBook as the book opens / closes.
+.vvitu-av-overlay .vvitu-av-shadow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 6px;
+  pointer-events: none;
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.3);
+  will-change: transform;
+}
+
+// Big side arrows (desktop); the footer has small ones everywhere.
+.vvitu-av-overlay .vvitu-av-arrow {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition: background-color 0.16s ease, opacity 0.2s ease, transform 0.16s ease;
+
+  &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+  &:active:not(:disabled) { transform: translateY(-50%) scale(0.94); }
+  &:disabled { opacity: 0; pointer-events: none; }
+  &.is-prev { left: -62px; }
+  &.is-next { right: -62px; }
+
+  @media (max-width: 767px) { display: none; }
+}
+
+.vvitu-av-overlay .vvitu-av-foot {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 4px 16px 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+}
+
+.vvitu-av-overlay .vvitu-av-step {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+
+  &:hover { background: rgba(255, 255, 255, 0.18); }
+  &:active { transform: scale(0.94); }
+}
+
+.vvitu-av-overlay .vvitu-av-counter {
+  min-width: 130px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.vvitu-av-overlay .vvitu-av-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+
+  &.is-on { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-av-overlay .vvitu-av-hint { transition: none; }
+}
+
+// ---------------------------------------------------------------
+// Selection Process: a stage's "Results" (stage-results.jsx).
+// The button sits at the right of the stage heading; the list opens
+// over the page (rendered into <body>), above the stage cards.
+// ---------------------------------------------------------------
+.vvitu-sp-card-head.has-results {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+
+  .vvitu-sp-card-head-text { flex: 1; min-width: 0; }
+}
+
+.vvitu-sp-results-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin-top: -2px;
+  padding: 0 7px 0 8px;
+  font-family: var(--vvitu-font-primary);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--vvitu-primary);
+  background: var(--vvitu-bg-coral-tint);
+  border: 1px solid rgba(226, 84, 76, 0.32); // --vvitu-primary
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+
+  .vvitu-sp-results-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: var(--vvitu-white);
+    background: var(--vvitu-gradient-primary, var(--vvitu-primary));
+    border-radius: 50%;
+    svg { width: 14px; height: 14px; }
+  }
+
+  b {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 8px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--vvitu-primary);
+    background: var(--vvitu-white);
+    border-radius: 999px;
+  }
+
+  &:hover {
+    color: var(--vvitu-white);
+    background: var(--vvitu-primary);
+    border-color: var(--vvitu-primary);
+    box-shadow: 0 8px 22px rgba(226, 84, 76, 0.28);
+    transform: translateY(-1px);
+    .vvitu-sp-results-icon { background: rgba(255, 255, 255, 0.22); }
+  }
+  &:active { transform: translateY(0); }
+  &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 3px; }
+
+  @media (max-width: 767px) {
+    height: 32px;
+    font-size: 12.5px;
+    gap: 5px;
+    padding: 0 5px 0 5px;
+    .vvitu-sp-results-icon { width: 22px; height: 22px; }
+    b { min-width: 22px; height: 22px; padding: 0 6px; font-size: 11px; }
+  }
+  // Very narrow phones: just the icon and the count.
+  @media (max-width: 379px) {
+    > span:not(.vvitu-sp-results-icon) { display: none; }
+  }
+}
+
+.vvitu-res-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--vvitu-font-primary);
+  cursor: pointer; // a click outside the card closes it
+
+  @media (max-width: 575px) {
+    align-items: flex-end;
+    padding: 0;
+  }
+}
+
+.vvitu-res-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  max-height: min(760px, calc(100vh - 48px));
+  max-height: min(760px, calc(100dvh - 48px));
+  overflow: hidden;
+  cursor: auto;
+  background: var(--vvitu-bg-body);
+  border: 1px solid var(--vvitu-border);
+  border-radius: 24px;
+  box-shadow: 0 28px 70px rgba(15, 23, 42, 0.32);
+
+  @media (max-width: 575px) {
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 22px 22px 0 0;
+  }
+}
+
+.vvitu-res-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 22px 16px;
+  background: linear-gradient(180deg, var(--vvitu-bg-coral-tint) 0%, var(--vvitu-bg-body) 100%);
+  border-bottom: 1px solid var(--vvitu-border);
+
+  @media (max-width: 575px) { padding: 18px 16px 14px; gap: 12px; }
+}
+
+.vvitu-res-badge {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--vvitu-white);
+  background: var(--vvitu-gradient-primary, var(--vvitu-primary));
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(226, 84, 76, 0.3);
+  svg { width: 22px; height: 22px; }
+
+  @media (max-width: 575px) { width: 40px; height: 40px; border-radius: 12px; }
+}
+
+.vvitu-res-head-text {
+  flex: 1;
+  min-width: 0;
+
+  h3 {
+    margin: 2px 0 4px;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--vvitu-heading);
+    @media (max-width: 575px) { font-size: 16.5px; }
+  }
+}
+
+.vvitu-res-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--vvitu-primary);
+}
+
+.vvitu-res-meta {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--vvitu-body-alt);
+  b { color: var(--vvitu-heading); font-variant-numeric: tabular-nums; }
+}
+
+.vvitu-res-close {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--vvitu-heading);
+  background: var(--vvitu-white);
+  border: 1px solid var(--vvitu-border);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  &:hover { color: var(--vvitu-white); background: var(--vvitu-primary); border-color: var(--vvitu-primary); }
+  &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 2px; }
+}
+
+.vvitu-res-note {
+  margin: 14px 22px 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vvitu-success-strong);
+  background: var(--vvitu-success-tint);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 12px;
+
+  @media (max-width: 575px) { margin: 12px 16px 0; font-size: 13.5px; }
+}
+
+.vvitu-res-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 22px 0;
+  padding: 0 14px;
+  height: 44px;
+  color: var(--vvitu-body-alt);
+  background: var(--vvitu-white);
+  border: 1px solid var(--vvitu-border);
+  border-radius: 12px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  cursor: text;
+
+  &:focus-within { border-color: var(--vvitu-primary); box-shadow: 0 0 0 3px rgba(226, 84, 76, 0.12); }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    font: inherit;
+    font-size: 15px; // 15px+ keeps iOS from zooming in
+    color: var(--vvitu-heading);
+    background: transparent;
+    border: 0;
+    outline: none;
+  }
+
+  @media (max-width: 575px) { margin: 12px 16px 0; }
+}
+
+.vvitu-res-found {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--vvitu-primary);
+}
+
+// Only the list scrolls: the heading, message and search keep their size.
+.vvitu-res-head, .vvitu-res-note, .vvitu-res-search { flex-shrink: 0; }
+
+.vvitu-res-body {
+  flex: 1;
+  min-height: 140px;
+  margin-top: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border-top: 1px solid var(--vvitu-border);
+}
+
+.vvitu-res-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+
+  th, td {
+    padding: 11px 14px;
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--vvitu-border);
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--vvitu-body-alt);
+    background: var(--vvitu-bg-section);
+  }
+
+  td { color: var(--vvitu-heading); }
+  th:first-child, td:first-child { padding-left: 22px; }
+  th:last-child, td:last-child { padding-right: 22px; }
+  tbody tr:nth-child(even) td { background: rgba(15, 23, 42, 0.018); }
+  tbody tr:hover td { background: var(--vvitu-bg-coral-tint); }
+
+  .vvitu-res-n {
+    width: 1%;
+    font-variant-numeric: tabular-nums;
+    color: var(--vvitu-body-alt);
+  }
+
+  @media (max-width: 575px) {
+    font-size: 13.5px;
+    th, td { padding: 10px 10px; }
+    th:first-child, td:first-child { padding-left: 16px; }
+    th:last-child, td:last-child { padding-right: 16px; }
+  }
+}
+
+.vvitu-res-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 22px;
+
+  span {
+    height: 18px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--vvitu-bg-section) 0%, var(--vvitu-border) 50%, var(--vvitu-bg-section) 100%);
+    background-size: 200% 100%;
+    animation: vvitu-res-shimmer 1.2s ease-in-out infinite;
+  }
+  em { font-style: normal; font-size: 13px; color: var(--vvitu-body-alt); }
+}
+
+@keyframes vvitu-res-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.vvitu-res-problem, .vvitu-res-empty, .vvitu-res-more {
+  margin: 0;
+  padding: 26px 22px;
+  font-size: 14px;
+  text-align: center;
+  color: var(--vvitu-body-alt);
+}
+
+.vvitu-res-more { padding: 14px 22px 18px; font-size: 13px; }
+
+.vvitu-res-problem button {
+  margin-top: 10px;
+  padding: 8px 18px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--vvitu-white);
+  background: var(--vvitu-primary);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-res-loading span { animation: none; }
+}
+
+// ---------------------------------------------------------------
+// Selection Process: the FINAL stage's list — "Selected Students".
+// Same button and dialog as every stage's Results (above), turned festive:
+// a gold button that catches the light, confetti on a canvas just above the
+// overlay (celebrate.js), a trophy that pulses, and names that cascade in.
+// Qualified one step past the base rules so these win (§8.4b).
+// ---------------------------------------------------------------
+.vvitu-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2300; // above .vvitu-res-overlay (2200)
+  pointer-events: none;
+}
+
+.vvitu-sp-results-btn.is-final {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding-right: 8px;
+  color: var(--vvitu-white);
+  background: var(--vvitu-celebrate-gradient);
+  border-color: transparent;
+  box-shadow: var(--vvitu-celebrate-glow);
+
+  .vvitu-sp-results-icon { background: var(--vvitu-celebrate-chip); }
+  b { color: var(--vvitu-secondary); }
+
+  // A band of light that sweeps across every few seconds — the one button on
+  // the page that asks to be pressed.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -2px auto -2px 0;
+    width: 46%;
+    z-index: -1;
+    background: linear-gradient(100deg, transparent 0%, var(--vvitu-celebrate-sheen) 50%, transparent 100%);
+    transform: translateX(-130%) skewX(-18deg);
+    animation: vvitu-final-sheen 3.4s ease-in-out infinite;
+  }
+
+  &:hover {
+    color: var(--vvitu-white);
+    background: var(--vvitu-celebrate-gradient);
+    border-color: transparent;
+    box-shadow: var(--vvitu-celebrate-glow), 0 0 0 4px var(--vvitu-celebrate-border);
+    transform: translateY(-2px);
+  }
+  &:focus-visible { outline-color: var(--vvitu-secondary); }
+
+  // Narrow phones keep the words (it is the headline of the section) and
+  // drop the count instead.
+  @media (max-width: 379px) {
+    > span:not(.vvitu-sp-results-icon) { display: inline; }
+    b { display: none; }
+  }
+}
+
+// Phones: the gold button is the headline of the stage, so it gets its own
+// line under the title instead of squeezing the title into a narrow column.
+@media (max-width: 575px) {
+  .vvitu-sp-card-head.has-results.is-final {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+
+    .vvitu-sp-results-btn { order: 1; margin-top: 0; }
+  }
+}
+
+@keyframes vvitu-final-sheen {
+  0%, 55% { transform: translateX(-130%) skewX(-18deg); }
+  85%, 100% { transform: translateX(260%) skewX(-18deg); }
+}
+
+// The dialog.
+.vvitu-res-dialog.is-final {
+  border-color: var(--vvitu-celebrate-border);
+  box-shadow: var(--vvitu-celebrate-glow-big);
+}
+
+.vvitu-res-head.is-final {
+  position: relative;
+  overflow: hidden;
+  align-items: center;
+  background: linear-gradient(180deg, var(--vvitu-celebrate-tint) 0%, var(--vvitu-bg-body) 100%);
+  border-bottom-color: var(--vvitu-celebrate-border);
+
+  // One sweep of light across the heading as it arrives.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 0%, var(--vvitu-celebrate-sheen) 50%, transparent 100%);
+    transform: translateX(-120%) skewX(-18deg);
+    animation: vvitu-final-head-sheen 1.3s 0.55s ease-out both;
+  }
+
+  .vvitu-res-head-text { position: relative; }
+
+  h3 {
+    margin: 3px 0 5px;
+    font-family: var(--vvitu-font-heading);
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    background: var(--vvitu-celebrate-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+
+    @media (max-width: 575px) { font-size: 20px; }
+  }
+
+  .vvitu-res-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--vvitu-warning-strong);
+
+    svg { width: 13px; height: 13px; color: var(--vvitu-star); }
+  }
+
+  .vvitu-res-meta strong { color: var(--vvitu-heading); font-weight: 700; }
+}
+
+@keyframes vvitu-final-head-sheen {
+  to { transform: translateX(320%) skewX(-18deg); }
+}
+
+// The trophy: a button (it throws the confetti again), with two rings that
+// keep pulsing out of it.
+.vvitu-res-head .vvitu-res-badge.is-final {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+  background: var(--vvitu-celebrate-gradient);
+  box-shadow: var(--vvitu-celebrate-glow);
+  animation: vvitu-final-trophy 0.7s 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transition: transform 0.25s ease;
+
+  svg { position: relative; z-index: 1; width: 26px; height: 26px; }
+
+  i {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid var(--vvitu-celebrate-ring);
+    animation: vvitu-final-ring 2.4s 0.9s ease-out infinite;
+    pointer-events: none;
+  }
+  i + i { animation-delay: 2.1s; }
+
+  &:hover { transform: rotate(-8deg) scale(1.06); }
+  &:focus-visible { outline: 2px solid var(--vvitu-secondary); outline-offset: 3px; }
+
+  @media (max-width: 575px) {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    svg { width: 22px; height: 22px; }
+  }
+}
+
+@keyframes vvitu-final-trophy {
+  from { transform: scale(0.4) rotate(-24deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes vvitu-final-ring {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+.vvitu-res-note.is-final {
+  color: var(--vvitu-warning-strong);
+  background: var(--vvitu-celebrate-tint);
+  border-color: var(--vvitu-celebrate-border);
+  font-weight: 600;
+}
+
+// The names, one after another (delays are set per row in stage-results.jsx;
+// the cells inherit them so the whole row moves as one).
+.vvitu-res-dialog.is-final .vvitu-res-table {
+  tbody tr.is-cascade td {
+    animation: vvitu-final-row 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: inherit;
+  }
+  tbody tr:hover td { background: var(--vvitu-celebrate-tint); }
+}
+
+@keyframes vvitu-final-row {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-sp-results-btn.is-final::after,
+  .vvitu-res-head.is-final::before { animation: none; display: none; }
+  .vvitu-res-head .vvitu-res-badge.is-final,
+  .vvitu-res-head .vvitu-res-badge.is-final i,
+  .vvitu-res-dialog.is-final .vvitu-res-table tbody tr.is-cascade td { animation: none; }
+  .vvitu-res-head .vvitu-res-badge.is-final i { display: none; }
 }

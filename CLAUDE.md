@@ -98,6 +98,41 @@ headings, via `next/font` variables). If the site ever renders in Times, the fon
 class hashes in the HTML and the CSS disagree — a stale `.next` from mixing `next dev`
 and `next build` in the same folder. Stop the dev server, delete `.next`, restart.
 
+### Selection processes — NGI's process engine + the final-stage reveal (2026-12-18)
+
+The three selection commits made on NGI × ToriiMinds after the Website module was
+ported there (`3f858c9`, `0f31c30`, `47bf2bc`) came back here, renamed `ngi` → `vvitu`:
+
+- **Covers & carousel** — every process leads with a 16:9 cover (required on publish;
+  `kind: cover` in `/api/admin/catalog/images` crops it). Several processes turn on a
+  prism of covers (`ProcessShowcase`), which replaced the old square cube.
+- **Drafts** — "Save as Draft" keeps the form without touching the site; a never-
+  published process is `unpublished: true` and stays off the site.
+- **Registration form per process** — `lib/process-form-schema.js`, open or
+  "eligible candidates only" (an uploaded Excel/CSV, matched on the roll-number
+  column — NGI's "USN" wording was changed to roll number everywhere a person reads
+  it; the code still says `usn`), file questions (resume), Open / On hold / Closed with
+  IST times, a WhatsApp invite after registering, and a registrations view with Excel
+  downloads. Registrations go to `vvitu_process_registrations` — **separate** from the
+  programme intake (`vvitu_registrations`, §6.1/§8.2), which is untouched.
+- **Attachments** — flyers / PDFs on the cover, opened in a page-turn viewer
+  (`attachment-viewer.jsx`; PDF pages are drawn in the admin's browser by `pdfjs-dist`,
+  hence the `canvas: false` webpack alias in `next.config.js`).
+- **Stage results** — any stage can carry a results sheet; the site shows a "Results"
+  button that opens the list (only the columns the admin picked leave the server —
+  `/api/site/results/...`).
+- **VVITU only: the final stage is revealed, not listed.** On the stage marked "Final
+  stage" the button reads **Selected Students** (gold, `--vvitu-celebrate-*` tokens);
+  clicking it fires confetti (`components/vvitu/celebrate.js`, `canvas-confetti`, colours
+  read from the theme tokens, on its own canvas above the overlay), then the list
+  springs in with the names cascading. Earlier stages open plainly. No confetti and no
+  cascade under prefers-reduced-motion.
+
+The built-in AI Ready Engineers process stays **switched on** here (NGI ships it off as
+a template) but has no cover yet: upload one before the next "Save Changes", or the
+save is refused. VVITU's internal results module (Admin → AI Ready Engineer Results,
+`lib/selection-results*.js`, the hostel roster) is a different thing and is unchanged.
+
 ### The admin panel is LIVE (restored 2026-10-26)
 
 It was parked in Next.js private folders (`app/_admin`, `app/api/_admin`) for the
@@ -400,6 +435,14 @@ unauthenticated caller (verified on the original twelve, and on the events and t
 | `/api/admin/site/processes` | `POST` | Add a process (appended). |
 | `/api/admin/site/processes/[id]` | `PUT PATCH DELETE` | Replace / `show` · `hide` / delete. |
 | `/api/admin/site/processes/order` | `PUT` | Save the rotation order (every process once). |
+| `/api/admin/site/processes/draft` · `/[id]/draft` | `POST PUT DELETE` | Save / discard a draft (never on the site). |
+| `/api/admin/site/processes/[id]/registrations` (`/[regId]`) | `GET DELETE` | A process's registrations, eligible-vs-registered, Excel downloads. |
+| `/api/admin/site/processes/[id]/files/[fileId]` | `GET` | A file a student uploaded with a registration (admin only). |
+| `/api/admin/site/eligibility` (`/[listId]`, `/rows`) | `POST GET PATCH PUT` | Upload / read / re-key / edit an eligibility or results sheet. |
+| `/api/admin/site/files` | `POST` | Upload an attachment's original PDF. |
+| `/api/selection/eligibility` · `/register` · `/upload` | `POST` | **Public** — roll-number check, a registration, a file question's upload. |
+| `/api/site/results/[processId]/[stepId]` | `GET` | **Public** — a stage's announced list, chosen columns only. |
+| `/api/site/file/[id]` | `GET` | **Public** — an attachment's original PDF. |
 | `/api/admin/catalog` | `GET` | Every programme and course + the registration intakes (seeds built-ins first). |
 | `/api/admin/catalog/programs` · `/courses` | `POST` | Add (key derived from the name; appended to the end). |
 | `/api/admin/catalog/programs/[id]` · `/courses/[id]` | `PUT PATCH DELETE` | Edit / quick change (show·hide, programme status) / delete (a course that is a live programme's only course is refused, 409). |
@@ -502,7 +545,10 @@ Database `vvitu` (override with `MONGODB_DB`). Collections (the selection-result
 | `vvitu_catalog_programs` | Programmes (`key`, card text, `banner`, `icon`, `accent`, `status`, `visible`, `registrationKey`, `courseKeys`, `order`) | `uniq_key`, `idx_order` |
 | `vvitu_catalog_courses` | Courses (syllabus + `card`, `order` = card order; `contest` preserved) | `uniq_key`, `idx_order` |
 | `vvitu_catalog_images` | Uploaded catalogue pictures as Buffers (`attached` once saved into a record) | `idx_attached_created` |
-| `vvitu_selection_processes` | Selection processes (`key`, `name`, `subtitle`, `badge`, `intro`, `visible`, `steps[]`, `order`) | `uniq_key`, `idx_order` |
+| `vvitu_selection_processes` | Selection processes (`key`, `name`, `subtitle`, `intro`, `cover`, `attachments`, `visible`, `steps[]` (each may carry `results`), `registration`, `draft`, `unpublished`, `order`) | `uniq_key`, `idx_order` |
+| `vvitu_process_registrations` | Registrations for a process's own form (`answers`, `uniqueKeys`) | `idx_process_created`, `uniq_registrationId`, `uniq_uniqueKeys` |
+| `vvitu_eligibility_lists` / `_rows` | Uploaded eligibility and stage-results sheets, rows by roll number | `idx_list_usn`, `idx_list_order` |
+| `vvitu_registration_files` · `vvitu_site_files` | Students' uploads · attachment PDFs (Buffers; unattached swept after a day) | `idx_attached_created` |
 | `vvitu_settings` | Small keyed docs — `events-builtins` records which built-ins were seeded, so a deleted one never returns | — |
 
 **Announcement, event, team and catalogue files live in MongoDB as Buffers, not on disk.** Vercel's filesystem is

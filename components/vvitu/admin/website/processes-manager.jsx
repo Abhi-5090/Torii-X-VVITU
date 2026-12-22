@@ -1,17 +1,25 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PROCESS_LIMITS, BADGE_TONES, validateProcess, toSiteProcess } from '../../../../lib/site-schema';
 import { SELECTION_ICONS, SELECTION_ICON_KEYS, SelectionIcon } from '../../selection-icons';
 import { useAdmin } from '../admin-context';
-import { IconCheckCircle, IconAlert, IconEye, IconEyeOff, IconFunnel } from '../../dashboard/dashboard-icons';
+import { IconCheckCircle, IconAlert, IconEye, IconEyeOff, IconFunnel, IconUsers } from '../../dashboard/dashboard-icons';
 import {
-    IconPlus, IconX, IconPencil, OrderArrows, Toggle, TagsField, DeleteButton, moveItem, fieldError,
+    IconPlus, IconX, IconPencil, OrderArrows, Toggle, TagsField, DeleteButton, PictureField, moveItem, fieldError,
 } from '../catalog/catalog-fields';
+import { defaultRegistration, registrationState, formatClosesAt, formatOpensAt } from '../../../../lib/process-form-schema';
+import RegistrationBuilder, { toFormRegistration, toPayloadRegistration } from './registration-builder';
+import ProcessRegistrations from './process-registrations';
+import { describeIssues, jumpToIssue, IssueSummary } from './process-issues';
+import AttachmentsField from './attachments-field';
+import StageResultsField from './stage-results-field';
 
-// Admin → Website → Selection Process. Any number of processes; each is built
-// end to end as an ordered list of stages. On the site one process shows as
-// the funnel; two or more turn on a cube, one after another, in this order.
+// Admin → Website → Selection Process. Any number of processes (placement
+// drives, programme intakes…); each has a 16:9 cover, an ordered list of
+// stages and, optionally, its own registration form. On the site each process
+// leads with its cover; two or more turn on a carousel (a pentagon for five),
+// in this order. "Registrations" lists who signed up, with an Excel download.
 //
 // Stage numbers ("01"), funnel widths and the "N Stages · N Rounds · N Gates"
 // counts are worked out from the stages themselves (toSiteProcess) — the admin
@@ -25,6 +33,7 @@ const k = () => `s${++uid}`;
 const blankStep = () => ({
     k: k(), id: '', title: '', kicker: '', icon: 'form', gate: '', accent: false, isFinal: false,
     badges: [], summary: '', chipsLabel: '', chips: [], note: '', channels: [], outcome: '',
+    results: null, // { listId, fileName, count, columns, usnColumn, show, note } — the shortlist announced
 });
 
 const toFormStep = (s) => ({
@@ -36,10 +45,12 @@ const toFormStep = (s) => ({
     channels: s.channels || [],
 });
 
-const EMPTY = { name: '', subtitle: '', badge: '', intro: '', visible: true, steps: [] };
+const EMPTY = { name: '', subtitle: '', intro: '', cover: null, attachments: [], visible: true, steps: [], registration: toFormRegistration(null) };
 
 const toPayload = (f) => ({
-    name: f.name, subtitle: f.subtitle, badge: f.badge, intro: f.intro, visible: f.visible,
+    name: f.name, subtitle: f.subtitle, intro: f.intro, cover: f.cover, visible: f.visible,
+    attachments: f.attachments.map(({ id, name, kind, pages, file }) => ({ id, name, kind, pages, file: file || null })),
+    registration: toPayloadRegistration(f.registration),
     steps: f.steps.map(({ k: _k, badges, ...s }) => ({ ...s, badges: badges.map(({ label, value, tone }) => ({ label, value, tone })) })),
 });
 
@@ -54,9 +65,17 @@ export default function ProcessesManager({ processes, onChanged }) {
     const [submitting, setSubmitting] = useState(false);
     const [busyId, setBusyId] = useState(null);
     const [order, setOrder] = useState(null);
+    const [viewing, setViewing] = useState(null);
+    // After the first Save that found problems, the form is re-checked on every
+    // change, so the list at the top shrinks as things are fixed.
+    const [attempted, setAttempted] = useState(false);
+    const [qOpen, setQOpen] = useState(() => new Set());
+    // "Save as Draft": when the open form was last kept as a draft (null = none).
+    const [draftSavedAt, setDraftSavedAt] = useState(null);
+    const [drafting, setDrafting] = useState(false);
 
     const list = order || processes;
-    const live = processes.filter((p) => p.visible).length;
+    const live = processes.filter((p) => p.visible && !p.unpublished).length;
 
     const set = (patch) => setForm((f) => ({ ...f, ...patch }));
     const setStep = (i, patch) => setForm((f) => ({ ...f, steps: f.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
@@ -68,15 +87,98 @@ export default function ProcessesManager({ processes, onChanged }) {
 
     const startAdd = () => {
         const first = blankStep();
-        setForm({ ...EMPTY, steps: [first] }); setOpen(new Set([first.k]));
-        setEditing(null); setErrors({}); setBanner(null); setView('form');
+        setForm({ ...EMPTY, steps: [first], registration: toFormRegistration(defaultRegistration()) }); setOpen(new Set([first.k]));
+        setEditing(null); setErrors({}); setBanner(null); setAttempted(false); setQOpen(new Set()); setView('form');
     };
+    /** The form for a process as published, or — when one is saved — its draft. */
+    const formFrom = (src) => ({
+        name: src.name || '', subtitle: src.subtitle || '', intro: src.intro || '',
+        attachments: (src.attachments || []).map((a) => ({ ...a, pages: a.pages || [], file: a.file || null })),
+        cover: src.cover?.src ? { src: src.cover.src } : null, visible: src.visible !== false,
+        steps: (src.steps || []).map(toFormStep),
+        registration: toFormRegistration(src.registration),
+    });
+
     const startEdit = (p) => {
-        setForm({ name: p.name, subtitle: p.subtitle, badge: p.badge, intro: p.intro, visible: p.visible, steps: p.steps.map(toFormStep) });
-        setOpen(new Set()); setEditing(p); setErrors({}); setBanner(null); setView('form');
+        setForm(formFrom(p.draft?.form || p));
+        setDraftSavedAt(p.draft ? (p.draft.savedAt || true) : null);
+        setOpen(new Set()); setQOpen(new Set()); setEditing(p); setErrors({}); setBanner(null); setAttempted(false); setView('form');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
-    const cancel = () => { setEditing(null); setErrors({}); setView('list'); };
+    const cancel = () => { setEditing(null); setErrors({}); setAttempted(false); setDraftSavedAt(null); setView('list'); };
+
+    /**
+     * Keep the form exactly as it is — nothing is checked and the website does
+     * not change. A process never saved before is created as a hidden draft.
+     */
+    const saveDraft = async () => {
+        if (drafting || submitting) return;
+        setDrafting(true); setBanner(null);
+        try {
+            const res = await fetch(editing ? `/api/admin/site/processes/${editing.id}/draft` : '/api/admin/site/processes/draft', {
+                method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toPayload(form)),
+            });
+            if (res.status === 401) { unauthorized(); return; }
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) throw new Error(json?.message || 'Could not save the draft.');
+            if (!editing) setEditing({ id: json.id, name: form.name.trim() || 'Untitled draft', unpublished: true, registrations: 0 });
+            setDraftSavedAt(json.savedAt || new Date().toISOString());
+            setBanner({ type: 'success', text: 'Draft saved. Nothing on the website has changed — come back any time, and click “Save Changes” when it is ready to go live.' });
+            await onChanged();
+        } catch (e) {
+            setBanner({ type: 'error', text: e.message || 'Network error. Please try again.' });
+        } finally {
+            setDrafting(false);
+        }
+    };
+
+    /** Throw the draft away and go back to what the website shows (or remove a never-published one). */
+    const discardDraft = async () => {
+        if (!editing) return;
+        const never = editing.unpublished;
+        if (!window.confirm(never
+            ? `Discard this draft? “${form.name || 'Untitled draft'}” was never published, so it will be removed.`
+            : 'Discard the draft? The form goes back to what the website shows now.')) return;
+        setDrafting(true); setBanner(null);
+        try {
+            const res = await fetch(`/api/admin/site/processes/${editing.id}/draft`, { method: 'DELETE' });
+            if (res.status === 401) { unauthorized(); return; }
+            const json = await res.json().catch(() => null);
+            if (!res.ok || !json?.success) throw new Error(json?.message || 'Could not discard the draft.');
+            setDraftSavedAt(null); setErrors({}); setAttempted(false);
+            if (json.removed) {
+                setEditing(null); setView('list');
+                setBanner({ type: 'success', text: 'Draft discarded.' });
+            } else {
+                setForm(formFrom(editing));
+                setBanner({ type: 'success', text: 'Draft discarded — showing the published version.' });
+            }
+            await onChanged();
+        } catch (e) {
+            setBanner({ type: 'error', text: e.message || 'Network error. Please try again.' });
+        } finally {
+            setDrafting(false);
+        }
+    };
+
+    useEffect(() => {
+        if (!attempted || view !== 'form') return;
+        setErrors(validateProcess(toPayload(form)).errors);
+    }, [form, attempted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const issues = useMemo(() => (view === 'form' ? describeIssues(errors, form) : []), [errors, form, view]);
+    const openStep = (key) => toggleOpen(key, true);
+    const openQuestion = (key) => setQOpen((o) => new Set(o).add(key));
+    const jump = (issue) => jumpToIssue(issue, { openStep, openQuestion });
+
+    /** Open every stage and question that has a problem, then bring the list into view. */
+    const showProblems = (found) => {
+        setErrors(found);
+        setAttempted(true);
+        form.steps.forEach((s, i) => { if (Object.keys(found).some((e) => e.startsWith(`steps.${i}.`))) toggleOpen(s.k, true); });
+        form.registration.fields.forEach((f, i) => { if (Object.keys(found).some((e) => e.startsWith(`registration.fields.${i}.`))) openQuestion(f.k); });
+        window.setTimeout(() => document.getElementById('wp-issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    };
 
     const addStep = () => {
         const s = blankStep();
@@ -90,10 +192,7 @@ export default function ProcessesManager({ processes, onChanged }) {
         const payload = toPayload(form);
         const { ok, errors: found, value } = validateProcess(payload);
         if (!ok) {
-            setErrors(found);
-            // Open every stage that has a problem, so nothing is hidden behind a fold.
-            form.steps.forEach((s, i) => { if (Object.keys(found).some((e) => e.startsWith(`steps.${i}.`))) toggleOpen(s.k, true); });
-            setBanner({ type: 'error', text: 'Please fix the highlighted fields.' });
+            showProblems(found);
             return;
         }
         setSubmitting(true);
@@ -104,11 +203,11 @@ export default function ProcessesManager({ processes, onChanged }) {
             if (res.status === 401) { unauthorized(); return; }
             const json = await res.json().catch(() => null);
             if (!res.ok || !json?.success) {
-                if (json?.errors) setErrors(json.errors);
+                if (json?.errors && Object.keys(json.errors).length) { showProblems(json.errors); return; }
                 throw new Error(json?.message || 'Could not save the process.');
             }
-            setBanner({ type: 'success', text: editing ? `Saved ${value.name}. The website shows it straight away.` : `${value.name} is added${value.visible ? ' and live on the website' : ' (hidden)'}.` });
-            setEditing(null); setView('list');
+            setBanner({ type: 'success', text: editing && !editing.unpublished ? `Saved ${value.name}. The website shows it straight away.` : `${value.name} is published${value.visible ? ' and live on the website' : ' (hidden)'}.` });
+            setEditing(null); setDraftSavedAt(null); setView('list');
             await onChanged();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (e) {
@@ -129,7 +228,8 @@ export default function ProcessesManager({ processes, onChanged }) {
     };
 
     const remove = async (p) => {
-        if (!window.confirm(`Delete “${p.name}” and all its stages permanently?`)) return;
+        const regs = p.registrations ? `\n\nIts ${p.registrations} registration${p.registrations === 1 ? '' : 's'} will be deleted too — download the Excel first if you need them.` : '';
+        if (!window.confirm(`Delete “${p.name}” and all its stages permanently?${regs}`)) return;
         setBusyId(p.id); setBanner(null);
         try {
             const res = await fetch(`/api/admin/site/processes/${p.id}`, { method: 'DELETE' });
@@ -166,21 +266,27 @@ export default function ProcessesManager({ processes, onChanged }) {
                     <span className="ann-mgr-head-icon"><IconFunnel /></span>
                     <div>
                         <h3>Selection Process</h3>
-                        <p>Each process is a list of stages, start to finish. One process shows as the funnel; with two or more switched on, the site turns between them on a cube, in this order.</p>
+                        <p>Each process is a cover picture, a list of stages and its own registration form. With two or more switched on, the site turns between their covers on a carousel, in this order.</p>
                     </div>
                 </div>
             </div>
 
             <div className="ann-mgr-tabs" role="tablist">
-                <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'is-active' : ''} onClick={() => setView('list')}>
+                <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'is-active' : ''} onClick={() => { setViewing(null); setView('list'); }}>
                     All Processes ({processes.length})
                 </button>
+                {viewing && (
+                    <button type="button" role="tab" aria-selected={view === 'regs'} className={view === 'regs' ? 'is-active' : ''} onClick={() => setView('regs')}>
+                        Registrations
+                    </button>
+                )}
                 <button type="button" role="tab" aria-selected={view === 'form'} className={view === 'form' ? 'is-active' : ''} onClick={() => (editing ? setView('form') : startAdd())}>
                     {editing ? 'Edit Process' : 'Add Process'}
                 </button>
             </div>
 
             <div className="ann-mgr-body">
+                {view === 'form' && <IssueSummary issues={issues} fixed={attempted} onJump={jump} />}
                 {banner && (
                     <div className={`ann-form-banner ${banner.type}`} role="status">
                         {banner.type === 'success' ? <IconCheckCircle /> : <IconAlert />}
@@ -193,8 +299,19 @@ export default function ProcessesManager({ processes, onChanged }) {
                         {editing && (
                             <div className="evm-editing">
                                 <IconPencil />
-                                <span>Editing <strong>{editing.name}</strong></span>
+                                <span>{editing.unpublished ? 'Draft' : 'Editing'} <strong>{form.name || editing.name}</strong></span>
                                 <button type="button" className="ann-link-btn" onClick={cancel}>Cancel</button>
+                            </div>
+                        )}
+                        {draftSavedAt && (
+                            <div className="web-draft-note" role="status">
+                                <span className="web-draft-dot" aria-hidden="true" />
+                                <span>
+                                    <strong>{editing?.unpublished ? 'Draft — not on the website yet.' : 'You are editing a saved draft.'}</strong>{' '}
+                                    {typeof draftSavedAt === 'string' && <>Saved {savedLabel(draftSavedAt)}. </>}
+                                    {editing?.unpublished ? '“Save Changes” publishes it.' : 'The website still shows the published version until you click “Save Changes”.'}
+                                </span>
+                                {editing && <button type="button" className="ann-link-btn" onClick={discardDraft} disabled={drafting || submitting}>Discard draft</button>}
                             </div>
                         )}
 
@@ -203,35 +320,78 @@ export default function ProcessesManager({ processes, onChanged }) {
                             <div className="cat-grid-2">
                                 <div className="ann-field-stack">
                                     <div className="ann-field">
-                                        <label htmlFor="wp-name">Process name <span className="req">*</span> <span className="ann-optional">(on the cube face)</span></label>
+                                        <label htmlFor="wp-name">Process name <span className="req">*</span> <span className="ann-optional">(on the cover, bottom left)</span></label>
                                         <input id="wp-name" type="text" maxLength={L.name.max} placeholder="e.g. AI Ready Engineers" value={form.name} onChange={(e) => set({ name: e.target.value })} />
                                         {err('name')}
                                     </div>
-                                    <div className="evm-row">
-                                        <div className="ann-field">
-                                            <label htmlFor="wp-sub">Subtitle <span className="ann-optional">(optional)</span></label>
-                                            <input id="wp-sub" type="text" maxLength={L.subtitle.max} placeholder="e.g. 2nd Year · 2029 Passouts" value={form.subtitle} onChange={(e) => set({ subtitle: e.target.value })} />
-                                            {err('subtitle')}
-                                        </div>
-                                        <div className="ann-field">
-                                            <label htmlFor="wp-badge">Status badge <span className="ann-optional">(optional)</span></label>
-                                            <input id="wp-badge" type="text" maxLength={L.badge.max} placeholder="e.g. Ongoing" value={form.badge} onChange={(e) => set({ badge: e.target.value })} />
-                                            {err('badge')}
-                                        </div>
+                                    <div className="ann-field">
+                                        <label htmlFor="wp-sub">Subtitle <span className="ann-optional">(under the name)</span></label>
+                                        <input id="wp-sub" type="text" maxLength={L.subtitle.max} placeholder="e.g. 2nd Year · 2029 Passouts" value={form.subtitle} onChange={(e) => set({ subtitle: e.target.value })} />
+                                        {err('subtitle')}
                                     </div>
                                 </div>
                                 <div className="ann-field-stack">
-                                    <div className="ann-field">
-                                        <label htmlFor="wp-intro">Introduction <span className="ann-optional">(the line under the heading)</span><span className="evm-count">{form.intro.length}/{L.intro.max}</span></label>
-                                        <textarea id="wp-intro" rows={3} maxLength={L.intro.max} placeholder="e.g. Eight stages from the orientation to the final list…" value={form.intro} onChange={(e) => set({ intro: e.target.value })} />
-                                        {err('intro')}
-                                    </div>
                                     <Toggle id="wp-visible" checked={form.visible} onChange={(v) => set({ visible: v })} label="Show on the website" hint="Off keeps it here without showing it." />
                                 </div>
                             </div>
                         </section>
 
                         <section className="cat-section">
+                            <h4 className="evm-section-title">
+                                Cover image <span className="req">*</span>
+                                <span className="cat-section-note">16:9 — the company or drive poster on top of the process (and its carousel face)</span>
+                            </h4>
+                            <div className="web-cover" id="wp-cover">
+                                <PictureField
+                                    label="Cover image (16:9)"
+                                    kind="cover"
+                                    shape="wide"
+                                    value={form.cover}
+                                    onChange={(v) => set({ cover: v })}
+                                    error={errors.cover}
+                                    onUnauthorized={unauthorized}
+                                    help="Use the same banner template for every company — only the company logo changes. Any photo is cropped to 16:9 (1600 × 900) and shown as uploaded; the name, subtitle, attachments and Register button are placed on it for you."
+                                />
+                                <div className="web-cover-preview" aria-hidden="true">
+                                    <span className="web-cover-preview-label">On the website</span>
+                                    {/* A small copy of the website's cover (same positions, same proportions). */}
+                                    <div className={`web-cover-face${form.cover?.src ? '' : ' is-blank'}`}>
+                                        {form.cover?.src && <img src={form.cover.src} alt="" />}
+                                        {form.attachments.length > 0 && (
+                                            <span className="web-cover-face-files">
+                                                {form.attachments.slice(0, 2).map((a) => <span key={a.id}>{a.name || 'Untitled'}</span>)}
+                                                {form.attachments.length > 2 && <span>+{form.attachments.length - 2}</span>}
+                                            </span>
+                                        )}
+                                        <span className="web-cover-face-bottom">
+                                            <span className="web-cover-face-card">
+                                                <strong>{form.name || 'Process name'}</strong>
+                                                {form.subtitle && <small>{form.subtitle}</small>}
+                                            </span>
+                                            {/* Open or on hold: the button shows; closed: nothing. */}
+                                            {form.registration.enabled && form.registration.status !== 'closed' && (
+                                                <span className="web-cover-face-btn">{form.registration.buttonLabel || 'Register Now'} <b>→</b></span>
+                                            )}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section className="cat-section">
+                            <h4 className="evm-section-title">
+                                Attachments <span className="ann-optional">(optional)</span>
+                                <span className="cat-section-note">Flyers, photos and PDFs — a partner agreement, a brochure… Shown on the cover (top right); students click one to open it. A PDF with more pages turns like a book.</span>
+                            </h4>
+                            <AttachmentsField
+                                value={form.attachments}
+                                onChange={(v) => set({ attachments: v })}
+                                errors={errors}
+                                onUnauthorized={unauthorized}
+                            />
+                        </section>
+
+                        <section className="cat-section" id="wp-steps">
                             <h4 className="evm-section-title">
                                 Stages <span className="req">*</span>
                                 <span className="cat-section-note">
@@ -250,7 +410,7 @@ export default function ProcessesManager({ processes, onChanged }) {
                                     const hasError = Object.keys(errors).some((e) => e.startsWith(`steps.${i}.`));
                                     const f = (name) => err(`steps.${i}.${name}`);
                                     return (
-                                        <div key={s.k} className={`web-step ${isOpen ? 'is-open' : ''} ${hasError ? 'has-error' : ''}`}>
+                                        <div key={s.k} id={`ws-card-${s.k}`} className={`web-step ${isOpen ? 'is-open' : ''} ${hasError ? 'has-error' : ''}`}>
                                             {s.gate.trim() && <div className="web-step-gate">▼ Gate: {s.gate}</div>}
                                             <div className="web-step-head">
                                                 <OrderArrows index={i} count={form.steps.length} label={s.title || `stage ${i + 1}`} onMove={(d) => set({ steps: moveItem(form.steps, i, d) })} />
@@ -263,6 +423,7 @@ export default function ProcessesManager({ processes, onChanged }) {
                                                     <span className="web-step-flags">
                                                         {s.accent && <span className="cat-status-pill is-open">Round</span>}
                                                         {s.isFinal && <span className="cat-status-pill is-coming-soon">Final</span>}
+                                                        {s.results?.listId && <span className="cat-status-pill is-open web-step-results">Results · {s.results.count}</span>}
                                                         {(s.badges[0]?.value) && <span className="web-step-date">{s.badges[0].value}</span>}
                                                     </span>
                                                     <span className="web-step-chevron" aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
@@ -307,7 +468,7 @@ export default function ProcessesManager({ processes, onChanged }) {
                                                         {f('gate')}
                                                     </div>
 
-                                                    <div className="ann-field">
+                                                    <div className="ann-field" id={`ws-b-${s.k}`}>
                                                         <label>Details <span className="ann-optional">(date, mode, duration… — the first one shows on the cube list)</span><span className="evm-count">{s.badges.length}/{L.badges.max}</span></label>
                                                         <div className="web-rows">
                                                             {s.badges.map((b, j) => (
@@ -356,6 +517,16 @@ export default function ProcessesManager({ processes, onChanged }) {
                                                         <input id={`ws-o-${s.k}`} type="text" maxLength={L.outcome.max} placeholder="e.g. Students who clear Round 1 are shortlisted for Round 2." value={s.outcome} onChange={(e) => setStep(i, { outcome: e.target.value })} />
                                                         {f('outcome')}
                                                     </div>
+
+                                                    <StageResultsField
+                                                        id={`ws-r-${s.k}`}
+                                                        value={s.results}
+                                                        onChange={(results) => setStep(i, { results })}
+                                                        error={errors[`steps.${i}.results`]}
+                                                        noteError={errors[`steps.${i}.resultsNote`]}
+                                                        stageName={s.title}
+                                                        isFinal={s.isFinal}
+                                                    />
                                                 </div>
                                             )}
                                         </div>
@@ -368,20 +539,40 @@ export default function ProcessesManager({ processes, onChanged }) {
                             {err('steps')}
                         </section>
 
+                        <RegistrationBuilder
+                            value={form.registration}
+                            onChange={(registration) => set({ registration })}
+                            errors={errors}
+                            registrations={editing?.registrations || 0}
+                            open={qOpen}
+                            setOpen={setQOpen}
+                        />
+
                         <div className="ann-form-footer evm-footer web-sticky-footer">
-                            <span className="ann-form-hint">{editing ? 'Changes show on the website as soon as they are saved.' : 'New processes are added after the others.'}</span>
-                            {editing && <button type="button" className="dash-btn" onClick={cancel} disabled={submitting}>Cancel</button>}
-                            <button type="button" className="dash-btn dash-btn--primary" disabled={submitting} onClick={submit}>
-                                {submitting ? 'Saving…' : editing ? 'Save Changes' : 'Add Process'}
+                            {issues.length > 0
+                                ? (
+                                    <button type="button" className="web-issues-pill" onClick={() => document.getElementById('wp-issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                                        <IconAlert /> {issues.length === 1 ? '1 thing to fix' : `${issues.length} things to fix`} — see the list
+                                    </button>
+                                )
+                                : <span className="ann-form-hint">Save as Draft keeps your work without changing the website. Save Changes puts it live.</span>}
+                            <button type="button" className="dash-btn" onClick={cancel} disabled={submitting || drafting}>Cancel</button>
+                            <button type="button" className="dash-btn web-draft-btn" onClick={saveDraft} disabled={submitting || drafting} title="Keep this as a draft — the website does not change">
+                                <IconDraft /> {drafting ? 'Saving draft…' : 'Save as Draft'}
+                            </button>
+                            <button type="button" className="dash-btn dash-btn--primary" disabled={submitting || drafting} onClick={submit}>
+                                {submitting ? 'Saving…' : 'Save Changes'}
                             </button>
                         </div>
                     </div>
+                ) : view === 'regs' && viewing ? (
+                    <ProcessRegistrations process={viewing} onBack={() => { setViewing(null); setView('list'); onChanged(); }} />
                 ) : (
                     <div className="evm-list">
                         <div className="evm-list-head">
                             <p className="evm-help">
                                 {processes.length} {processes.length === 1 ? 'process' : 'processes'} · {live} shown on the website
-                                {live > 1 ? ' — they turn on a cube in this order.' : live === 1 ? ' as the funnel.' : ' — the section is hidden until one is switched on.'}
+                                {live > 1 ? ' — their covers turn on a carousel in this order.' : live === 1 ? '.' : ' — the section is hidden until one is switched on.'}
                             </p>
                             <button type="button" className="dash-btn dash-btn--primary" onClick={startAdd}><IconPlus /> Add Process</button>
                         </div>
@@ -393,22 +584,37 @@ export default function ProcessesManager({ processes, onChanged }) {
                             return (
                                 <div key={p.id || p.key} className={`evm-card cat-card ${p.visible ? '' : 'is-hidden'}`}>
                                     <OrderArrows index={i} count={list.length} label={p.name} disabled={busy} onMove={(delta) => move(i, delta)} />
-                                    <span className="web-proc-square" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+                                    {p.cover?.src
+                                        ? <span className="web-proc-cover" aria-hidden="true"><img src={p.cover.src} alt="" /><b>{String(i + 1).padStart(2, '0')}</b></span>
+                                        : <span className="web-proc-square" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>}
                                     <div className="evm-card-info">
                                         <div className="evm-card-top">
-                                            {p.badge && <span className="cat-status-pill is-open">{p.badge}</span>}
-                                            {p.visible
-                                                ? <span className="ann-history-live"><IconCheckCircle /> Shown</span>
-                                                : <span className="evm-card-hidden"><IconEyeOff /> Hidden</span>}
+                                            {p.attachments?.length > 0 && !p.unpublished && <span className="cat-status-pill is-open">{n(p.attachments.length, 'attachment')}</span>}
+                                            {p.unpublished
+                                                ? <span className="cat-status-pill is-coming-soon">Draft · not on the website</span>
+                                                : p.visible
+                                                    ? <span className="ann-history-live"><IconCheckCircle /> Shown</span>
+                                                    : <span className="evm-card-hidden"><IconEyeOff /> Hidden</span>}
+                                            {!p.unpublished && p.draft && <span className="cat-status-pill is-coming-soon">Unpublished changes</span>}
                                         </div>
                                         <strong className="evm-card-title">{p.name}</strong>
                                         <span className="evm-card-meta">{[p.subtitle, n(d.stages, 'stage'), d.rounds ? n(d.rounds, 'round') : null, d.gates ? n(d.gates, 'gate') : null].filter(Boolean).join(' · ')}</span>
+                                        {p.unpublished
+                                            ? <span className="web-reg-summary is-off">Draft saved {savedLabel(p.draft?.savedAt)} — open it to finish and publish.</span>
+                                            : <RegSummary p={p} />}
                                     </div>
                                     <div className="evm-card-actions cat-card-actions">
-                                        <button type="button" className="dash-btn" disabled={busy} onClick={() => startEdit(p)}><IconPencil /> Edit</button>
-                                        <button type="button" className="dash-btn" disabled={busy} onClick={() => patch(p, p.visible ? 'hide' : 'show')} title={p.visible ? 'Hide from the website' : 'Show on the website'}>
-                                            {p.visible ? <><IconEyeOff /> Hide</> : <><IconEye /> Show</>}
-                                        </button>
+                                        {p.id && (p.registration?.enabled || p.registrations > 0) && (
+                                            <button type="button" className="dash-btn" disabled={busy} onClick={() => { setViewing(p); setBanner(null); setView('regs'); }}>
+                                                <IconUsers /> Registrations{p.registrations ? ` (${p.registrations})` : ''}
+                                            </button>
+                                        )}
+                                        <button type="button" className="dash-btn" disabled={busy} onClick={() => startEdit(p)}><IconPencil /> {p.unpublished || p.draft ? 'Continue draft' : 'Edit'}</button>
+                                        {!p.unpublished && (
+                                            <button type="button" className="dash-btn" disabled={busy} onClick={() => patch(p, p.visible ? 'hide' : 'show')} title={p.visible ? 'Hide from the website' : 'Show on the website'}>
+                                                {p.visible ? <><IconEyeOff /> Hide</> : <><IconEye /> Show</>}
+                                            </button>
+                                        )}
                                         <DeleteButton disabled={busy} onClick={() => remove(p)} label={`Delete ${p.name}`} />
                                     </div>
                                 </div>
@@ -420,3 +626,45 @@ export default function ProcessesManager({ processes, onChanged }) {
         </div>
     );
 }
+
+/** One line under a process in the list: is its form open, until when, how many signed up. */
+function RegSummary({ p }) {
+    const state = registrationState(p.registration);
+    if (state === 'off') {
+        return <span className="web-reg-summary is-off">{p.cover?.src ? 'No registration form' : 'No cover image yet · no registration form'}</span>;
+    }
+    const closes = formatClosesAt(p.registration.closesAt);
+    const opens = formatOpensAt(p.registration.opensAt);
+    return (
+        <span className={`web-reg-summary is-${state}`}>
+            <i aria-hidden="true" />
+            {state === 'open' ? `Registrations open${closes ? ` · closes ${closes}` : ''}`
+                : state === 'hold' ? `On hold${opens && new Date() < new Date(`${p.registration.opensAt}:00+05:30`) ? ` · opens ${opens}` : ' · opens when you switch it to Open'}`
+                    : `Registrations closed · no Register button${closes && p.registration.status !== 'closed' ? ` (since ${closes})` : ''}`}
+            {' · '}
+            {p.registration.access === 'eligibility'
+                ? `${p.registrations || 0} of ${(p.registration.eligibility?.count || 0).toLocaleString('en-IN')} eligible registered`
+                : `${p.registrations || 0} registered`}
+            {p.registration.whatsapp?.link && ` · WhatsApp ${p.registration.whatsapp.kind || 'group'} linked`}
+            {!p.cover?.src && ' · needs a cover image'}
+        </span>
+    );
+}
+
+/** "today, 3:42 pm" / "12 Dec, 3:42 pm" in India time. */
+function savedLabel(iso) {
+    if (!iso || iso === true) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const opts = { timeZone: 'Asia/Kolkata' };
+    const day = d.toLocaleDateString('en-IN', { ...opts, day: 'numeric', month: 'short' });
+    const today = new Date().toLocaleDateString('en-IN', { ...opts, day: 'numeric', month: 'short' });
+    const time = d.toLocaleTimeString('en-IN', { ...opts, hour: 'numeric', minute: '2-digit' });
+    return `${day === today ? 'today' : day}, ${time}`;
+}
+
+const IconDraft = () => (
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6" /><path d="M9 14h6M9 17h4" />
+    </svg>
+);
