@@ -46,6 +46,12 @@ longer the place to edit.
 - **Course cards open their own syllabus by course key**, not by a position in the
   programme's course list (the old `courseIndex`, which silently opened the wrong
   syllabus whenever a list changed).
+- **Save as Draft** (courses, 2026-12-27): `course-draft-button.jsx` in the course
+  form's footer saves the form as it stands — unvalidated, no page reload — into
+  `vvitu_catalog_drafts` (`lib/catalog-drafts.js`; one draft per existing course,
+  any number for new ones). Never on the website; the course list shows drafts with
+  Continue / Discard, and "Add Course" / "Save Changes" clears the draft. Drafted
+  pictures are claimed and `releaseImages()` checks drafts before deleting.
 - **Excel**: `lib/catalog-sheet.js` — a course round-trips through an .xlsx (Course,
   Lists, Roadmap, Modules sheets). Import fills the form; nothing saves until Save.
 - **Not editable in the admin**: Moon Coder's weekly contest timeline (`contest`) — it is
@@ -58,7 +64,7 @@ longer the place to edit.
 
 **Admin → Website** (`/admin/website`, `components/vvitu/admin/website/*`) holds every
 home-page section as a tab, **in page order**: Sections, Who We Are, Programs We Offer,
-Courses We Offer, Selection Process, Moments That Define Us, Meet the Team (`WEBSITE_TABS`
+Courses We Offer, Selection Process, Moments That Define Us, Meet the Team — plus **Header** right after Sections (`WEBSITE_TABS`
 in `website-page.jsx`). Events, Team and Programs & Courses were separate rail modules
 until 2026-12-01; their editors are unchanged, only re-homed, and their old URLs redirect.
 Adding a home-page section means adding it to `SITE_SECTIONS` (lib/site-schema.js) *and*
@@ -132,6 +138,38 @@ The built-in AI Ready Engineers process stays **switched on** here (NGI ships it
 a template) but has no cover yet: upload one before the next "Save Changes", or the
 save is refused. VVITU's internal results module (Admin → AI Ready Engineer Results,
 `lib/selection-results*.js`, the hostel roster) is a different thing and is unchanged.
+
+### Header buttons, and selection-process registrations in Analytics (2026-12-27)
+
+- **Admin → Website → Header** (`header-manager.jsx`, tab right after Sections;
+  `vvitu_settings` `site-header`; shapes in `lib/header-schema.js`, saved by
+  `PUT /api/admin/site/header`). Two buttons:
+  - **Register** — its text, show/hide, and an ordered list of options: a programme
+    from Programs We Offer (opens the programme form on its intake), a selection
+    process with a registration form (opens that process's own form), or any
+    https:// link. **0 options → the old behaviour** (programme form, default
+    intake); **1 → straight there; 2+ → a menu** (a card under the button, a bottom
+    sheet on phones). Open / Opens soon / Closed is read live from the programme's
+    status and the process's form (`resolveRegisterOptions`) — never stored. An
+    option whose target is gone, hidden or has no form simply drops off the site;
+    the admin shows why.
+  - **Join Community** — button text, show/hide, the pop-up's title and texts, the
+    community invite and any number of groups (none = no second tab). Only
+    WhatsApp's own addresses are accepted (`parseWhatsAppLink`). The same invite is
+    the "Join Community" button on the programme registration success screen.
+  `lib/site-config.js`'s WhatsApp constants are now only the seed and fallback.
+- **Analytics → Selection processes** (`?view=processes&process=`,
+  `components/vvitu/admin/process-analytics.jsx`, `GET /api/admin/registrations/processes`,
+  figures in `lib/process-analytics.js`): every process's own registrations — all or
+  one at a time — with today / 7 days / range, the trend, each process's share,
+  eligible vs registered by branch (eligibility forms, always all-time), and a chart
+  for **every choice question** on the form. Rows are read by
+  `lib/process-registrations-store.js`, the same loader the process's Registrations
+  screen and Excel use, so the numbers always match. Programme analytics (§8.2) are
+  unchanged; the two live side by side behind a Programmes / Selection processes switch.
+- **Overview** has a Selection Process Registrations card; **Programs We Offer**
+  cards show how many students registered on the programme's intake (links to its
+  analytics; `registered` per intake in `GET /api/admin/catalog`).
 
 ### The admin panel is LIVE (restored 2026-10-26)
 
@@ -431,6 +469,8 @@ unauthenticated caller (verified on the original twelve, and on the events and t
 | `/api/admin/events/[id]` | `PUT PATCH DELETE` | Edit / publish-toggle / remove (also drops the event's uploaded photos). |
 | `/api/admin/site` | `GET` | Hidden sections, the hero and every selection process (seeds the built-in process first). |
 | `/api/admin/site/sections` | `PUT` | `{ hidden: [sectionKey…] }`. |
+| `/api/admin/site/header` | `PUT` | The Register and Join Community buttons (lib/header-schema.js). |
+| `/api/admin/registrations/processes` | `GET` | Selection-process registration analytics, `?range=`. |
 | `/api/admin/site/hero` | `PUT` | The whole Who We Are document (photos via `/api/admin/catalog/images`, `kind: banner`). |
 | `/api/admin/site/processes` | `POST` | Add a process (appended). |
 | `/api/admin/site/processes/[id]` | `PUT PATCH DELETE` | Replace / `show` · `hide` / delete. |
@@ -549,7 +589,7 @@ Database `vvitu` (override with `MONGODB_DB`). Collections (the selection-result
 | `vvitu_process_registrations` | Registrations for a process's own form (`answers`, `uniqueKeys`) | `idx_process_created`, `uniq_registrationId`, `uniq_uniqueKeys` |
 | `vvitu_eligibility_lists` / `_rows` | Uploaded eligibility and stage-results sheets, rows by roll number | `idx_list_usn`, `idx_list_order` |
 | `vvitu_registration_files` · `vvitu_site_files` | Students' uploads · attachment PDFs (Buffers; unattached swept after a day) | `idx_attached_created` |
-| `vvitu_settings` | Small keyed docs — `events-builtins` records which built-ins were seeded, so a deleted one never returns | — |
+| `vvitu_settings` | Small keyed docs — `events-builtins` records which built-ins were seeded, so a deleted one never returns; `site-header` holds the header buttons | — |
 
 **Announcement, event, team and catalogue files live in MongoDB as Buffers, not on disk.** Vercel's filesystem is
 read-only and ephemeral per deploy, so anything uploaded at runtime must go to the

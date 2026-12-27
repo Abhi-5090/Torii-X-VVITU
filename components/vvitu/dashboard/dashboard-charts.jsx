@@ -817,3 +817,111 @@ export function SlotByBatch({ data, slots, span = 7 }) {
         </div>
     );
 }
+
+// ── Selection processes (Admin → Analytics → Selection processes) ──────────
+// A process's questions are built per process in the admin, so these charts
+// take their title from the question and draw whatever answers came in.
+
+const SERIES_COLORS = [BRAND.primary, BRAND.blue, BRAND.tertiary, BRAND.purple, BRAND.green, BRAND.secondary, BRAND.amberSoft, BRAND.muted];
+const shortLabel = (s) => (String(s).length > 22 ? `${String(s).slice(0, 21)}…` : s);
+
+/** Answers to one choice question (or any { name, value } list), ranked. */
+export function ChoiceBar({ title, sub = 'Ranked highest to lowest', data, span = 6, emptyLabel = 'No answers yet' }) {
+    const height = Math.max(200, data.length * 38);
+    return (
+        <div className={`dash-card dash-card--${span}`}>
+            <div className="dash-card-head">
+                <h3 className="dash-card-title">{title}</h3>
+                <p className="dash-card-sub">{sub}</p>
+            </div>
+            <div className="dash-card-body">
+                {!data.some((d) => d.value > 0) ? <EmptyChart label={emptyLabel} /> : (
+                    <ResponsiveContainer width="100%" height={height}>
+                        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 34, left: 8, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                            <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} />
+                            <YAxis type="category" dataKey="name" tickFormatter={shortLabel} tickLine={false} axisLine={false} width={150} />
+                            <Tooltip cursor={{ fill: 'rgba(226,84,76,0.06)' }} content={<ChartTooltip />} />
+                            <Bar dataKey="value" name="Students" radius={[0, 6, 6, 0]} maxBarSize={30}>
+                                {data.map((d, i) => <Cell key={d.name} fill={BRANCH_RAMP[Math.min(i, BRANCH_RAMP.length - 1)]} />)}
+                                <LabelList dataKey="value" position="right" style={{ fill: BRAND.muted, fontSize: 12, fontWeight: 600 }} />
+                            </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Each process's share of the registrations in the range. */
+export function ProcessShareDonut({ data, span = 5 }) {
+    const total = data.reduce((s, d) => s + d.value, 0);
+    return (
+        <div className={`dash-card dash-card--${span}`}>
+            <div className="dash-card-head">
+                <h3 className="dash-card-title">By process</h3>
+                <p className="dash-card-sub">Registrations per selection process</p>
+            </div>
+            <div className="dash-card-body">
+                {total === 0 ? <EmptyChart label="No registrations in this range yet" /> : (
+                    <>
+                        <div className="dash-donut-wrap">
+                            <ResponsiveContainer width="100%" height={200}>
+                                <PieChart>
+                                    <Pie data={data} dataKey="value" nameKey="name" innerRadius={62} outerRadius={90} paddingAngle={2} stroke="none">
+                                        {data.map((d, i) => <Cell key={d.name} fill={SERIES_COLORS[i % SERIES_COLORS.length]} />)}
+                                    </Pie>
+                                    <Tooltip content={<ChartTooltip />} />
+                                </PieChart>
+                            </ResponsiveContainer>
+                            <div className="dash-donut-center">
+                                <strong>{total}</strong>
+                                <span>Registered</span>
+                            </div>
+                        </div>
+                        <div className="dash-legend">
+                            {data.map((d, i) => (
+                                <div className="dash-legend-item" key={d.name}>
+                                    <span className="dash-legend-swatch" style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
+                                    <span>{d.name}</span>
+                                    <span className="dash-legend-val">{d.value} · {pct(d.value, total)}%</span>
+                                </div>
+                            ))}
+                        </div>
+                    </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Eligibility forms: per branch, how many on the list have registered. */
+export function EligibleByBranch({ data, span = 12 }) {
+    const rows = [...data].sort((a, b) => b.eligible - a.eligible);
+    const height = Math.max(220, rows.length * 42);
+    return (
+        <div className={`dash-card dash-card--${span}`}>
+            <div className="dash-card-head">
+                <h3 className="dash-card-title">Eligible vs registered, by branch</h3>
+                <p className="dash-card-sub">Everyone on the eligibility list · all time</p>
+            </div>
+            <div className="dash-card-body">
+                {!rows.length ? <EmptyChart label="No eligibility list yet" /> : (
+                    <ResponsiveContainer width="100%" height={height}>
+                        <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 34, left: 8, bottom: 0 }} barGap={2}>
+                            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                            <XAxis type="number" allowDecimals={false} tickLine={false} axisLine={false} />
+                            <YAxis type="category" dataKey="name" tickFormatter={shortLabel} tickLine={false} axisLine={false} width={150} />
+                            <Tooltip cursor={{ fill: 'rgba(226,84,76,0.06)' }} content={<ChartTooltip />} />
+                            <Bar dataKey="eligible" name="Eligible" fill={BRAND.muted} fillOpacity={0.3} radius={[0, 6, 6, 0]} maxBarSize={16} />
+                            <Bar dataKey="registered" name="Registered" fill={BRAND.primary} radius={[0, 6, 6, 0]} maxBarSize={16}>
+                                <LabelList dataKey="registered" position="right" style={{ fill: BRAND.muted, fontSize: 12, fontWeight: 600 }} />
+                            </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                )}
+            </div>
+        </div>
+    );
+}

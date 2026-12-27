@@ -3,11 +3,16 @@ import { getCatalogCoursesCollection } from '../../../../../lib/mongodb';
 import { validateCourse } from '../../../../../lib/catalog-schema';
 import { uniqueKey, withImageIds, imageIdsOf, claimImages } from '../../../../../lib/catalog-store';
 import { json, unauthorized, invalid, readJson, existingKeys, courseContext, checkImages, catalogChanged } from '../../../../../lib/catalog-admin';
+import { deleteCourseDraft } from '../../../../../lib/catalog-drafts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/** Add a course (its card goes to the end of "Courses We Offer"). */
+/**
+ * Add a course (its card goes to the end of "Courses We Offer").
+ * `?draft=<id>`: the course was started with "Save as Draft" — that draft is
+ * cleared now the course is real.
+ */
 export async function POST(request) {
     if (!isAuthenticated(request)) return unauthorized();
     const body = await readJson(request);
@@ -25,6 +30,8 @@ export async function POST(request) {
         const key = await uniqueKey(courses, value.title);
         await courses.insertOne({ ...record, key, source: 'admin', order: (last?.order ?? -1) + 1, createdAt: now, updatedAt: now });
         await claimImages(imageIdsOf(record));
+        const draftId = request.nextUrl.searchParams.get('draft');
+        if (draftId) await deleteCourseDraft({ draftId }).catch(() => {});
         catalogChanged();
         return json({ success: true, message: 'Course added.', key }, 201);
     } catch (error) {

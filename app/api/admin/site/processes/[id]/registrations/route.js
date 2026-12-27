@@ -1,17 +1,13 @@
 import ExcelJS from 'exceljs';
 import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../../../../lib/dashboard-auth';
-import { getSelectionProcessesCollection, getProcessRegistrationsCollection } from '../../../../../../../lib/mongodb';
-import { toObjectId } from '../../../../../../../lib/catalog-store';
-import { listRows } from '../../../../../../../lib/eligibility-store';
 import { answerText } from '../../../../../../../lib/process-form-schema';
-import { buildReport, branchFieldOf, STATUS } from '../../../../../../../lib/registration-report';
+import { buildReport, STATUS } from '../../../../../../../lib/registration-report';
+import { loadProcessRegistrations } from '../../../../../../../lib/process-registrations-store';
 import { json, unauthorized } from '../../../../../../../lib/catalog-admin';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-const MAX_ROWS = 20000;
 
 // Brand palette in ARGB for ExcelJS (same as the programme export).
 const CORAL = 'FFE2544C';
@@ -28,64 +24,6 @@ const AMBER_TEXT = 'FF92400E';
 const formatIST = (date) => (date ? new Date(new Date(date).getTime() + 330 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ') : '');
 
 /**
- * The form's questions as they stand, then any answer a student sent under a
- * question that has since been removed (so nothing they sent is lost).
- */
-function questionColumns(fields, rows) {
-    const cols = fields.map((f) => ({ id: f.id, label: f.label, type: f.type, removed: false }));
-    const known = new Set(cols.map((c) => c.id));
-    for (const r of rows) {
-        for (const id of Object.keys(r.answers || {})) {
-            if (!known.has(id)) { known.add(id); cols.push({ id, label: `${id} (removed question)`, type: 'text', removed: true }); }
-        }
-    }
-    return cols;
-}
-
-/** Everything the admin's Registrations screen needs (and the Excel is built from). */
-async function load(processId) {
-    const _id = toObjectId(processId);
-    if (!_id) return null;
-    const process = await (await getSelectionProcessesCollection()).findOne({ _id }, { projection: { name: 1, key: 1, registration: 1 } });
-    if (!process) return null;
-    const reg = process.registration || {};
-    const rows = await (await getProcessRegistrationsCollection())
-        .find({ processId }, { projection: { uniqueKeys: 0 } })
-        .sort({ createdAt: -1 })
-        .limit(MAX_ROWS)
-        .toArray();
-    const eligibility = reg.access === 'eligibility' && reg.eligibility?.listId ? reg.eligibility : null;
-    const candidates = eligibility ? await listRows(eligibility.listId) : [];
-    const fields = reg.fields || [];
-    return {
-        success: true,
-        process: { id: processId, name: process.name, key: process.key },
-        mode: eligibility ? 'eligibility' : 'open',
-        eligibility: eligibility ? {
-            fileName: eligibility.fileName,
-            columns: eligibility.columns || [],
-            usnColumn: eligibility.usnColumn,
-            nameColumn: eligibility.nameColumn || '',
-            branchColumn: eligibility.branchColumn || '',
-        } : null,
-        candidates,
-        branchFieldId: eligibility ? null : branchFieldOf(fields)?.id || null,
-        questions: questionColumns(fields, rows),
-        rows: rows.map((r) => ({
-            id: String(r._id),
-            registrationId: r.registrationId,
-            usn: r.usn || '',
-            name: r.name || '',
-            branch: r.branch || '',
-            candidate: r.candidate || null,
-            answers: r.answers || {},
-            createdAt: r.createdAt,
-        })),
-        truncated: rows.length === MAX_ROWS,
-    };
-}
-
-/**
  * GET → JSON. ?format=xlsx downloads an Excel:
  *   &view=comparison  every eligible candidate with a Status column (Registered / Not registered)
  *   &view=registered  only the students who registered (default for an open form)
@@ -95,7 +33,7 @@ export async function GET(request, { params }) {
     if (!isAuthenticated(request)) return unauthorized();
     let data;
     try {
-        data = await load(params.id);
+        data = await loadProcessRegistrations(params.id);
     } catch (error) {
         console.error('[admin/site/processes/:id/registrations] read failed:', error);
         return json({ success: false, message: 'Could not read the registrations.' }, 503);

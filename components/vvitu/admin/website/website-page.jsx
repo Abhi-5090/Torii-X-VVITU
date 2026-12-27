@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdmin } from '../admin-context';
 import {
-    IconAlert, IconLandmark, IconLayers, IconBook, IconFunnel, IconCalendar, IconUsers,
+    IconAlert, IconPanelTop, IconLandmark, IconLayers, IconBook, IconFunnel, IconCalendar, IconUsers,
 } from '../../dashboard/dashboard-icons';
 import SectionsManager from './sections-manager';
 import HeroManager from './hero-manager';
+import HeaderManager from './header-manager';
 import ProcessesManager from './processes-manager';
 import CatalogTab from './catalog-tab';
 import EventsManager from '../events-manager';
@@ -24,6 +25,9 @@ import TeamManager from '../team-manager';
 // (?tab=…) so a refresh or a shared link opens the same one.
 export const WEBSITE_TABS = [
     { key: 'sections', label: 'Sections' },
+    // The header sits above every section (and is never hidden), so it comes
+    // right after Sections and has no `section` key.
+    { key: 'header', label: 'Header', Icon: IconPanelTop },
     { key: 'hero', label: 'Who We Are', Icon: IconLandmark, section: 'who-we-are' },
     { key: 'programs', label: 'Programs We Offer', Icon: IconLayers, section: 'programs' },
     { key: 'courses', label: 'Courses We Offer', Icon: IconBook, section: 'courses' },
@@ -34,7 +38,7 @@ export const WEBSITE_TABS = [
 const TAB_KEYS = WEBSITE_TABS.map((t) => t.key);
 
 // Tabs that edit what /api/admin/site returns. The others load their own data.
-const SITE_TABS = new Set(['sections', 'hero', 'processes']);
+const SITE_TABS = new Set(['sections', 'header', 'hero', 'processes']);
 
 export default function WebsitePage({ initialTab }) {
     const { unauthorized } = useAdmin();
@@ -99,6 +103,8 @@ export default function WebsitePage({ initialTab }) {
         body = <div className="ann-mgr-panel is-page"><div className="ann-mgr-body"><div className="ann-history-empty">Loading the website settings…</div></div></div>;
     } else if (tab === 'sections') {
         body = <SectionsManager hidden={data.hidden} processes={data.processes} onChanged={load} onOpen={(key) => open(key)} tabs={WEBSITE_TABS} />;
+    } else if (tab === 'header') {
+        body = <HeaderManager header={data.header} processes={data.processes} onChanged={load} />;
     } else if (tab === 'hero') {
         body = <HeroManager hero={data.hero} hiddenSections={data.hidden} onChanged={load} />;
     } else if (tab === 'processes') {

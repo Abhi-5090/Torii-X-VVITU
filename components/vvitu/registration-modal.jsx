@@ -534,7 +534,9 @@ const ShortlistFinder = ({ programKey, onPick }) => {
 // `intakes` — which intakes are open, from Admin → Programs & Courses (the
 // programme's status; see withIntakeStatus in lib/registration-schema.js).
 // The server enforces the same status on submit.
-const RegistrationModal = ({ isOpen, onClose, initialProgramKey, intakes = null }) => {
+// `communityUrl` — the community invite from Admin → Website → Header (the
+// success screen's "Join Community" button); falls back to lib/site-config.js.
+const RegistrationModal = ({ isOpen, onClose, initialProgramKey, intakes = null, communityUrl = WHATSAPP_COMMUNITY_URL }) => {
     // The intake list as it stands now. Named like the module constants it
     // replaces so the rest of this component reads unchanged.
     const { programs: REGISTRATION_PROGRAMS, byKey: PROGRAM_BY_KEY, defaultKey } = useMemo(() => buildIntakeView(intakes), [intakes]);
@@ -1140,9 +1142,9 @@ const RegistrationModal = ({ isOpen, onClose, initialProgramKey, intakes = null 
                                 <div className="vvitu-reg-closed-actions">
                                     {/* Shows as "coming soon" until the community invite
                                         exists — see isWhatsAppLinkReady in site-config. */}
-                                    {isWhatsAppLinkReady(WHATSAPP_COMMUNITY_URL) ? (
+                                    {isWhatsAppLinkReady(communityUrl) ? (
                                         <a
-                                            href={WHATSAPP_COMMUNITY_URL}
+                                            href={communityUrl}
                                             target="_blank" rel="noopener noreferrer"
                                             className="vvitu-btn-whatsapp-join"
                                         >
@@ -1588,9 +1590,9 @@ const RegistrationModal = ({ isOpen, onClose, initialProgramKey, intakes = null 
 
                         <div className="vvitu-reg-success-actions">
                             {/* Secondary once a program group is shown above; the main action otherwise. */}
-                            {isWhatsAppLinkReady(WHATSAPP_COMMUNITY_URL) ? (
+                            {isWhatsAppLinkReady(communityUrl) ? (
                                 <a
-                                    href={WHATSAPP_COMMUNITY_URL}
+                                    href={communityUrl}
                                     target="_blank" rel="noopener noreferrer"
                                     className={`vvitu-btn-whatsapp-join${groupReady ? ' vvitu-btn-whatsapp-join--ghost' : ''}`}
                                 >
