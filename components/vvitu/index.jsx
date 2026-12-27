@@ -1,5 +1,6 @@
 'use client'
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import VvituHeader from './vvitu-header';
 import WhoWeAre from './who-we-are';
 import Programs from './programs';
@@ -14,6 +15,11 @@ import VvituFooter from './vvitu-footer';
 import RegistrationModal from './registration-modal';
 import AnnouncementModal from './announcement-modal';
 import WhatsAppCommunityModal from './whatsapp-community-modal';
+import { resolveRegisterOptions } from '../../lib/header-schema';
+
+// A selection process's form, opened from the header's Register menu. Loaded
+// only when someone picks one (the Selection Process section has its own).
+const ProcessRegisterModal = dynamic(() => import('./process-register-modal'), { ssr: false });
 
 // `catalog` — programmes, course cards and intake status from Admin →
 // Programs & Courses, read on the server by app/page.jsx (lib/catalog-view.js
@@ -34,6 +40,14 @@ const VvituMain = ({ catalog, site }) => {
     // The live announcement now comes from the admin dashboard, not a hardcoded
     // file — null until it's fetched (or if nothing is currently published).
     const [announcement, setAnnouncement] = useState(null);
+    // Admin → Website → Header: the Register and Join Community buttons.
+    const header = site?.header || null;
+    const processes = site?.processes || [];
+    const registerOptions = useMemo(
+        () => resolveRegisterOptions(header?.register, { programs: catalog.programs, intakes: catalog.intakes, processes }),
+        [header, catalog.programs, catalog.intakes, processes]
+    );
+    const [headerProcess, setHeaderProcess] = useState(null);
 
     // Always land on the hero on load/refresh. Two things are handled here:
     // 1) Disable the browser's scroll restoration so a refresh doesn't drop the
@@ -85,6 +99,14 @@ const VvituMain = ({ catalog, site }) => {
         } catch { /* private mode — it'll just re-open next visit */ }
     };
 
+    // One of the Register button's options: a programme intake, a selection
+    // process's own form, or an outside link.
+    const handleRegisterOption = (option) => {
+        if (option.kind === 'program') handleOpenRegister(option.ref);
+        else if (option.kind === 'process') setHeaderProcess(processes.find((p) => p.id === option.ref) || null);
+        else if (option.kind === 'link') window.open(option.url, '_blank', 'noopener,noreferrer');
+    };
+
     const handleOpenWhatsApp = () => setIsWhatsAppOpen(true);
     const handleCloseWhatsApp = () => setIsWhatsAppOpen(false);
 
@@ -103,6 +125,10 @@ const VvituMain = ({ catalog, site }) => {
                 onOpenWhatsApp={handleOpenWhatsApp}
                 announcementCount={announcement ? 1 : 0}
                 hiddenSections={site?.hidden}
+                register={header?.register}
+                registerOptions={registerOptions}
+                onRegisterOption={handleRegisterOption}
+                whatsapp={header?.whatsapp}
             />
             {shows('who-we-are') && <WhoWeAre hero={site?.hero} hiddenSections={site?.hidden} onOpenRegister={handleOpenRegister} />}
             {shows('programs') && <Programs programs={catalog.programs} onOpenRegister={handleOpenRegister} />}
@@ -132,7 +158,12 @@ const VvituMain = ({ catalog, site }) => {
                 onClose={handleCloseRegister}
                 initialProgramKey={registerProgram}
                 intakes={catalog.intakes}
+                communityUrl={header?.whatsapp?.communityUrl}
             />
+
+            {headerProcess && (
+                <ProcessRegisterModal process={headerProcess} onClose={() => setHeaderProcess(null)} />
+            )}
 
             {/* Announcement Pop-up (auto-opens once; reopen via header bell) */}
             <AnnouncementModal
@@ -146,6 +177,7 @@ const VvituMain = ({ catalog, site }) => {
             <WhatsAppCommunityModal
                 isOpen={isWhatsAppOpen}
                 onClose={handleCloseWhatsApp}
+                config={header?.whatsapp}
             />
         </div>
     );

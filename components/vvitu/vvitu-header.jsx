@@ -1,6 +1,7 @@
 'use client'
 import React, { useState, useEffect, useRef } from 'react';
 import { TORIIMINDS_URL, VVITU_COLLEGE_URL } from '../../lib/site-config';
+import { STATE_LABELS } from '../../lib/header-schema';
 
 const navItems = [
     { label: 'Who We Are', href: '#who-we-are' },
@@ -25,7 +26,122 @@ const navItems = [
 const HEADER_HEIGHT = 80;
 const HEADER_HEIGHT_MOBILE = 70;
 
-const VvituHeader = ({ onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, announcementCount = 0, hiddenSections = [] }) => {
+// ── The Register button ─────────────────────────────────────────────────────
+// What it offers is chosen in Admin → Website → Header (lib/header-schema.js):
+//   no options   → opens the programme registration form, as it always has
+//   one option   → goes straight to it
+//   two or more  → a small menu of them: under the button on a tablet or
+//                  desktop, a sheet from the bottom of the screen on a phone
+// Each row says whether it is open (read live from the programme's status and
+// the process's registration form, never typed in). A closed row can still be
+// opened: the form it leads to explains that registrations are closed, which
+// is more useful than a row that silently does nothing.
+const RegisterControl = ({ label, options, onOpenDefault, onPick }) => {
+    const [open, setOpen] = useState(false);
+    const wrapRef = useRef(null);
+    const itemRefs = useRef([]);
+
+    const close = (refocus = true) => {
+        setOpen(false);
+        if (refocus) wrapRef.current?.querySelector('.vvitu-btn-login')?.focus();
+    };
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+        const onKey = (e) => { if (e.key === 'Escape') close(); };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('touchstart', onDown, { passive: true });
+        document.addEventListener('keydown', onKey);
+        // First option takes focus, so the keyboard can carry on from the button.
+        const t = window.setTimeout(() => itemRefs.current[0]?.focus(), 30);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('touchstart', onDown);
+            document.removeEventListener('keydown', onKey);
+            window.clearTimeout(t);
+        };
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const onButton = () => {
+        if (!options.length) { onOpenDefault(); return; }
+        if (options.length === 1) { onPick(options[0]); return; }
+        setOpen((v) => !v);
+    };
+
+    // Arrow keys move through the rows (WAI-ARIA menu pattern), Home / End jump.
+    const onMenuKey = (e) => {
+        const items = itemRefs.current.filter(Boolean);
+        const i = items.indexOf(document.activeElement);
+        const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        items[(to + items.length) % items.length]?.focus();
+    };
+
+    const pick = (o) => { close(false); onPick(o); };
+    const menu = options.length > 1;
+
+    return (
+        <div className={`vvitu-register${open ? ' is-open' : ''}`} ref={wrapRef}>
+            <button
+                type="button"
+                className="vvitu-btn-login"
+                onClick={onButton}
+                aria-haspopup={menu ? 'menu' : undefined}
+                aria-expanded={menu ? open : undefined}
+                aria-controls={menu ? 'vvitu-register-menu' : undefined}
+            >
+                {label}
+                {menu && (
+                    <svg className="vvitu-register-caret" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                    </svg>
+                )}
+            </button>
+            {menu && open && (
+                <>
+                    {/* Phones only (CSS): dims the page behind the bottom sheet. */}
+                    <div className="vvitu-register-scrim" aria-hidden="true" onClick={() => close(false)} />
+                    <div className="vvitu-register-menu" id="vvitu-register-menu" role="menu" aria-label={label} onKeyDown={onMenuKey}>
+                        <p className="vvitu-register-menu-head">Choose what to register for</p>
+                        {options.map((o, i) => (
+                            <button
+                                key={o.id}
+                                type="button"
+                                role="menuitem"
+                                ref={(el) => { itemRefs.current[i] = el; }}
+                                className={`vvitu-register-item is-${o.state}`}
+                                onClick={() => pick(o)}
+                            >
+                                <span className="vvitu-register-item-text">
+                                    <strong>{o.label}</strong>
+                                    {o.note && <small>{o.note}</small>}
+                                </span>
+                                <span className={`vvitu-register-state is-${o.state}`}>
+                                    {o.kind === 'link' ? (
+                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-label="Opens in a new tab">
+                                            <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                                        </svg>
+                                    ) : (<><i aria-hidden="true" />{STATE_LABELS[o.state] || ''}</>)}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+};
+
+// `register` / `whatsapp` — the two buttons' settings from Admin → Website →
+// Header (site.header). `registerOptions` — the Register button's options,
+// already resolved against the catalogue and the processes
+// (resolveRegisterOptions); `onRegisterOption` opens one.
+const VvituHeader = ({
+    onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, announcementCount = 0, hiddenSections = [],
+    register = null, registerOptions = [], onRegisterOption, whatsapp = null,
+}) => {
     const visibleNav = navItems.filter((item) => !hiddenSections.includes(item.href.substring(1)));
     const [isScrolled, setIsScrolled] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
@@ -173,24 +289,27 @@ const VvituHeader = ({ onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, anno
                                 </button>
                             </div>
                         )}
+                        {whatsapp?.visible !== false && (
                         <button
                             type="button"
                             className="vvitu-btn-whatsapp"
                             onClick={() => onOpenWhatsApp && onOpenWhatsApp()}
-                            aria-label="Join Official WhatsApp Community"
+                            aria-label={whatsapp?.label || 'Join Official WhatsApp Community'}
                         >
                             <svg viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
                             </svg>
-                            <span>Join Community</span>
+                            <span>{whatsapp?.label || 'Join Community'}</span>
                         </button>
-                        <button 
-                            type="button" 
-                            className="vvitu-btn-login"
-                            onClick={() => onOpenRegister && onOpenRegister()}
-                        >
-                            Register
-                        </button>
+                        )}
+                        {register?.visible !== false && (
+                            <RegisterControl
+                                label={register?.label || 'Register'}
+                                options={registerOptions}
+                                onOpenDefault={() => onOpenRegister && onOpenRegister()}
+                                onPick={(o) => onRegisterOption && onRegisterOption(o)}
+                            />
+                        )}
                     </div>
 
                     <button

@@ -1,7 +1,8 @@
 'use client'
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { WHATSAPP_COMMUNITY_URL, WHATSAPP_YEAR_GROUPS, isWhatsAppLinkReady } from '../../lib/site-config';
+import { isWhatsAppLinkReady } from '../../lib/site-config';
+import { toSiteHeader } from '../../lib/header-schema';
 import { withOrdinalSup } from './ordinal';
 
 // Compact pop-up that opens when a visitor clicks "Join Community". Two tabs:
@@ -11,6 +12,12 @@ import { withOrdinalSup } from './ordinal';
 //
 // The ordinal superscript ("1ˢᵗ Year") now comes from ../ordinal, shared with the
 // program cards' year pill so the two can't drift.
+//
+// Everything written here — title, tab names, texts, the community invite and
+// the groups — comes from Admin → Website → Header (`config`, the page's
+// site.header.whatsapp). With no groups the second tab is not drawn at all.
+
+const FALLBACK = toSiteHeader(null).whatsapp;
 
 const WhatsAppIcon = ({ size = 18 }) => (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
@@ -18,9 +25,12 @@ const WhatsAppIcon = ({ size = 18 }) => (
     </svg>
 );
 
-const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
+const WhatsAppCommunityModal = ({ isOpen, onClose, config }) => {
     const reduceMotion = useReducedMotion();
     const [tab, setTab] = useState('community');
+    const c = config || FALLBACK;
+    const groups = c.groups || [];
+    const hasGroups = groups.length > 0;
 
     // Esc to close + lock body scroll while the pop-up is open.
     useEffect(() => {
@@ -44,7 +54,7 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                     onClick={onClose}
                     role="dialog"
                     aria-modal="true"
-                    aria-label="Join our WhatsApp community"
+                    aria-label={c.title}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -73,12 +83,13 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                         <div className="vvitu-wa-head">
                             <span className="vvitu-wa-head-icon"><WhatsAppIcon size={22} /></span>
                             <div>
-                                <h3 className="vvitu-wa-title">Join our WhatsApp Community</h3>
-                                <p className="vvitu-wa-subtitle">Announcements, results & peer discussions — all in one place.</p>
+                                <h3 className="vvitu-wa-title">{c.title}</h3>
+                                {c.subtitle && <p className="vvitu-wa-subtitle">{c.subtitle}</p>}
                             </div>
                         </div>
 
-                        {/* Tabs */}
+                        {/* Tabs — only when there are groups to switch to. */}
+                        {hasGroups && (
                         <div className="vvitu-wa-tabs" role="tablist" aria-label="WhatsApp groups">
                             <button
                                 type="button"
@@ -87,7 +98,7 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                                 className={`vvitu-wa-tab ${tab === 'community' ? 'is-active' : ''}`}
                                 onClick={() => setTab('community')}
                             >
-                                Community
+                                {c.communityTab}
                             </button>
                             <button
                                 type="button"
@@ -96,25 +107,22 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                                 className={`vvitu-wa-tab ${tab === 'years' ? 'is-active' : ''}`}
                                 onClick={() => setTab('years')}
                             >
-                                Year-wise Groups
+                                {c.groupsTab}
                             </button>
                         </div>
+                        )}
 
                         {/* Panels */}
                         <div className="vvitu-wa-body">
-                            {tab === 'community' ? (
+                            {tab === 'community' || !hasGroups ? (
                                 <div className="vvitu-wa-panel" role="tabpanel">
-                                    <p className="vvitu-wa-panel-text">
-                                        The official community for all program-wide updates — exam
-                                        schedules, results and important notices reach you here first.
-                                    </p>
-                                    {/* The community invite hasn't been issued yet, so the CTA
-                                        shows as "coming soon" rather than linking nowhere. It
-                                        turns into a real link the moment WHATSAPP_COMMUNITY_URL
-                                        is filled in — no change needed here. */}
-                                    {isWhatsAppLinkReady(WHATSAPP_COMMUNITY_URL) ? (
+                                    {c.communityText && <p className="vvitu-wa-panel-text">{c.communityText}</p>}
+                                    {/* No invite yet → a "coming soon" state rather than a link
+                                        to nowhere. It turns into a real link the moment the admin
+                                        pastes the invite in Admin → Website → Header. */}
+                                    {isWhatsAppLinkReady(c.communityUrl) ? (
                                         <a
-                                            href={WHATSAPP_COMMUNITY_URL}
+                                            href={c.communityUrl}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="vvitu-wa-cta"
@@ -131,12 +139,10 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                                 </div>
                             ) : (
                                 <div className="vvitu-wa-panel" role="tabpanel">
-                                    <p className="vvitu-wa-panel-text">
-                                        Prefer batch-specific updates? Join your year&apos;s group below.
-                                    </p>
+                                    {c.groupsText && <p className="vvitu-wa-panel-text">{c.groupsText}</p>}
                                     <div className="vvitu-wa-groups">
-                                        {WHATSAPP_YEAR_GROUPS.map((g) => {
-                                            const ready = g.url && g.url !== '#';
+                                        {groups.map((g) => {
+                                            const ready = isWhatsAppLinkReady(g.url);
                                             return ready ? (
                                                 <a
                                                     key={g.id}
@@ -148,7 +154,7 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                                                     <span className="vvitu-wa-group-icon"><WhatsAppIcon size={18} /></span>
                                                     <span className="vvitu-wa-group-text">
                                                         <strong>{withOrdinalSup(g.label)}</strong>
-                                                        <small>{g.groupName || g.year} · Tap to join</small>
+                                                        <small>{g.sub ? `${g.sub} · ` : ''}Tap to join</small>
                                                     </span>
                                                     <svg className="vvitu-wa-group-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                                         <path d="M5 12h14M13 6l6 6-6 6" />
@@ -159,7 +165,7 @@ const WhatsAppCommunityModal = ({ isOpen, onClose }) => {
                                                     <span className="vvitu-wa-group-icon"><WhatsAppIcon size={18} /></span>
                                                     <span className="vvitu-wa-group-text">
                                                         <strong>{withOrdinalSup(g.label)}</strong>
-                                                        <small>{g.year} · Link coming soon</small>
+                                                        <small>{g.sub ? `${g.sub} · ` : ''}Link coming soon</small>
                                                     </span>
                                                 </div>
                                             );

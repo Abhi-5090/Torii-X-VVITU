@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../lib/dashboard-auth';
-import { getRegistrationsCollection, getAnnouncementsCollection } from '../../../../lib/mongodb';
+import { getRegistrationsCollection, getAnnouncementsCollection, getSelectionProcessesCollection, getProcessRegistrationsCollection } from '../../../../lib/mongodb';
+import { registrationState } from '../../../../lib/process-form-schema';
 import { startOfISTDay } from '../../../../lib/analytics-range';
 import { REGISTRATION_PROGRAMS, ROSTER_ELIGIBILITY, buildIntakeView } from '../../../../lib/registration-schema';
 import { getIntakeStatusMap } from '../../../../lib/catalog-store';
@@ -94,17 +95,42 @@ export async function GET(request) {
         };
     })();
 
+    // Selection processes' own registration forms (Admin → Website → Selection
+    // Process): headline counts, and the process taking the most right now.
+    const processes = (async () => {
+        const [docs, regs] = await Promise.all([getSelectionProcessesCollection(), getProcessRegistrationsCollection()]);
+        const [list, total, today, week, perProcess] = await Promise.all([
+            docs.find({}, { projection: { name: 1, registration: 1, visible: 1, unpublished: 1 } }).toArray(),
+            regs.countDocuments({}),
+            regs.countDocuments({ createdAt: { $gte: todayStart } }),
+            regs.countDocuments({ createdAt: { $gte: weekStart } }),
+            regs.aggregate([{ $group: { _id: '$processId', n: { $sum: 1 } } }, { $sort: { n: -1 } }]).toArray()
+        ]);
+        const withForm = list.filter((d) => registrationState(d.registration, now) !== 'off');
+        const open = withForm.filter((d) => registrationState(d.registration, now) === 'open' && d.visible !== false && !d.unpublished);
+        const top = perProcess[0] ? list.find((d) => String(d._id) === perProcess[0]._id) : null;
+        return {
+            total,
+            today,
+            week,
+            withForm: withForm.length,
+            open: open.length,
+            top: top ? { name: top.name, registered: perProcess[0].n } : null
+        };
+    })();
+
     const settle = (promise, label) =>
         promise.catch((error) => {
             console.error(`[admin/overview] ${label} failed:`, error);
             return null;
         });
 
-    const [reg, cod, ann, sel] = await Promise.all([
+    const [reg, cod, ann, sel, proc] = await Promise.all([
         settle(registrations, 'registrations'),
         settle(coding, 'coding'),
         settle(announcements, 'announcements'),
-        settle(selection, 'selection')
+        settle(selection, 'selection'),
+        settle(processes, 'processes')
     ]);
 
     return NextResponse.json({
@@ -113,6 +139,7 @@ export async function GET(request) {
         registrations: reg,
         coding: cod,
         announcements: ann,
-        selection: sel
+        selection: sel,
+        processes: proc
     });
 }

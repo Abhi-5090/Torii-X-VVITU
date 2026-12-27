@@ -12879,3 +12879,177 @@
   .vvitu-res-dialog.is-final .vvitu-res-table tbody tr.is-cascade td { animation: none; }
   .vvitu-res-head .vvitu-res-badge.is-final i { display: none; }
 }
+
+// ---------------------------------------------------------------
+// Header: the Register button's menu (vvitu-header.jsx RegisterControl).
+// Its options come from Admin → Website → Header. With two or more, the
+// button gains a caret and opens this menu: a card under the button on a
+// tablet or desktop, a sheet from the bottom of the screen on a phone.
+// Qualified under .vvitu-header (§8.4b) — the button's base rules are nested.
+// ---------------------------------------------------------------
+.vvitu-header .vvitu-register {
+  position: relative;
+  display: inline-flex;
+}
+
+.vvitu-header .vvitu-register .vvitu-btn-login {
+  gap: 6px;
+}
+
+.vvitu-header .vvitu-register-caret {
+  flex-shrink: 0;
+  transition: transform 0.25s ease;
+}
+.vvitu-header .vvitu-register.is-open .vvitu-register-caret { transform: rotate(180deg); }
+
+.vvitu-header .vvitu-register-scrim { display: none; }
+
+.vvitu-header .vvitu-register-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 5;
+  width: min(340px, calc(100vw - 32px));
+  padding: 8px;
+  background: var(--vvitu-white);
+  border: 1px solid var(--vvitu-border);
+  border-radius: 16px;
+  box-shadow: var(--vvitu-shadow-hover);
+  transform-origin: top right;
+  animation: vvitu-register-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vvitu-header .vvitu-register-menu-head {
+  margin: 4px 10px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--vvitu-muted);
+}
+
+.vvitu-header .vvitu-register-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  text-align: left;
+  font-family: var(--vvitu-font-primary);
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.18s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--vvitu-bg-coral-tint);
+    outline: none;
+  }
+  &:focus-visible { box-shadow: inset 0 0 0 2px var(--vvitu-primary); }
+}
+
+.vvitu-header .vvitu-register-item-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+    line-height: 1.3;
+  }
+  small {
+    font-size: 12px;
+    color: var(--vvitu-body-alt);
+    line-height: 1.35;
+  }
+}
+
+.vvitu-header .vvitu-register-state {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 999px;
+  color: var(--vvitu-muted);
+  background: var(--vvitu-bg-section-alt);
+
+  i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  &.is-open { color: var(--vvitu-success-strong); background: var(--vvitu-success-tint); }
+  &.is-hold { color: var(--vvitu-warning-strong); background: var(--vvitu-bg-warm-tint); }
+  &.is-closed { color: var(--vvitu-danger-strong); background: var(--vvitu-danger-tint); }
+  &.is-soon { color: var(--vvitu-muted); background: var(--vvitu-bg-section-alt); }
+}
+
+// A closed row stays pressable (its form explains why) but reads quieter.
+.vvitu-header .vvitu-register-item.is-closed .vvitu-register-item-text strong,
+.vvitu-header .vvitu-register-item.is-soon .vvitu-register-item-text strong { color: var(--vvitu-body-alt); }
+
+@keyframes vvitu-register-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+// Phones: a sheet from the bottom, full width, big rows for the thumb.
+@media (max-width: 575px) {
+  .vvitu-header .vvitu-register-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    background: var(--vvitu-scrim);
+    animation: vvitu-register-fade 0.2s ease;
+  }
+
+  .vvitu-header .vvitu-register-menu {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    animation: vvitu-register-up 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+
+    // The grabber, so it reads as a sheet.
+    &::before {
+      content: '';
+      display: block;
+      width: 40px;
+      height: 4px;
+      margin: 2px auto 10px;
+      border-radius: 999px;
+      background: var(--vvitu-border-strong);
+    }
+  }
+
+  .vvitu-header .vvitu-register-item { padding: 14px 12px; }
+  .vvitu-header .vvitu-register-item-text strong { font-size: 15px; }
+}
+
+@keyframes vvitu-register-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes vvitu-register-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-header .vvitu-register-menu,
+  .vvitu-header .vvitu-register-scrim { animation: none; }
+  .vvitu-header .vvitu-register-caret { transition: none; }
+}

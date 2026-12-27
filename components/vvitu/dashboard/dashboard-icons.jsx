@@ -27,6 +27,10 @@ export const IconLayers = (p) => (
 export const IconGlobe = (p) => (
     <svg {...base} {...p}><circle cx="12" cy="12" r="9.5" /><path d="M2.5 12h19" /><path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z" /></svg>
 );
+// Admin → Website → Header: a page with its top bar picked out.
+export const IconPanelTop = (p) => (
+    <svg {...base} {...p}><rect x="3" y="3" width="18" height="18" rx="2.5" /><path d="M3 9h18" /><path d="M14 6h4" /></svg>
+);
 // Admin → Website tab icons (Who We Are, Courses We Offer, Selection Process).
 export const IconLandmark = (p) => (
     <svg {...base} {...p}><path d="M3 21h18" /><path d="M5 21V10M9.5 21V10M14.5 21V10M19 21V10" /><path d="M2.5 10 12 3.5 21.5 10Z" /></svg>

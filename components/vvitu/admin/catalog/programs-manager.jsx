@@ -6,7 +6,7 @@ import {
 } from '../../../../lib/catalog-schema';
 import { CATALOG_ICON_KEYS, CatalogIcon } from '../../catalog-icons';
 import { useAdmin } from '../admin-context';
-import { IconCheckCircle, IconAlert, IconEye, IconEyeOff, IconLayers } from '../../dashboard/dashboard-icons';
+import { IconCheckCircle, IconAlert, IconEye, IconEyeOff, IconLayers, IconUsers } from '../../dashboard/dashboard-icons';
 import {
     IconPlus, IconX, IconPencil, OrderArrows, Toggle, AccentField, PictureField, IconField,
     DeleteButton, moveItem, fieldError,
@@ -331,6 +331,14 @@ export default function ProgramsManager({ programs, courses, intakes, onChanged 
                                         <span className="evm-card-meta">
                                             {[p.year, `${p.courseKeys.length} ${p.courseKeys.length === 1 ? 'course' : 'courses'}`, intake ? `Form: ${intake.name}` : 'No registration form'].filter(Boolean).join(' · ')}
                                         </span>
+                                        {/* Students registered on this programme's intake, straight
+                                            from the registrations — opens its figures in Analytics. */}
+                                        {intake && intake.registered !== null && intake.registered !== undefined && (
+                                            <a className="cat-card-regs" href={`/admin/analytics?program=${intake.key}`} title={`Open ${intake.name} in Analytics`}>
+                                                <IconUsers /> <b>{intake.registered.toLocaleString('en-IN')}</b> registered
+                                                <span aria-hidden="true">→</span>
+                                            </a>
+                                        )}
                                     </div>
                                     <div className="evm-card-actions cat-card-actions">
                                         <select className="cat-select cat-select--sm" value={p.status} disabled={busy} onChange={(e) => patch(p, { status: e.target.value })} aria-label={`Status of ${p.name}`}>

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useAdmin } from './admin-context';
 import { IconTrophy, IconChart, IconArrowLeft, IconExternal } from '../dashboard/coding/coding-icons';
-import { IconMegaphone, IconRefresh, IconAward } from '../dashboard/dashboard-icons';
+import { IconMegaphone, IconRefresh, IconAward, IconFunnel } from '../dashboard/dashboard-icons';
 import { formatDate, formatDateTime } from '../dashboard/coding/coding-theme';
 
 // The landing page: one card per module, each carrying the two or three numbers
@@ -54,6 +54,7 @@ export default function AdminHome() {
     const cod = data?.coding || null;
     const ann = data?.announcements || null;
     const sel = data?.selection || null;
+    const proc = data?.processes || null;
     const intake = reg?.openIntake || null;
 
     const modules = [
@@ -75,6 +76,27 @@ export default function AdminHome() {
                 : null,
             cta: 'Open analytics',
             secondary: { label: 'Download Excel', href: '/admin/analytics?download=1' }
+        },
+        {
+            // Each selection process's own registration form — counted apart
+            // from the programme intake above, as in Analytics.
+            key: 'processes',
+            href: '/admin/analytics?view=processes',
+            tone: 'blue',
+            Icon: IconFunnel,
+            title: 'Selection Process Registrations',
+            blurb: 'Students who registered through a selection process’s own form — per process, eligible vs registered, and every answer charted.',
+            stats: proc
+                ? [
+                      { label: 'Registrations', value: num(proc.total) },
+                      { label: 'This week', value: num(proc.week), accent: proc.week > 0 },
+                      proc.top
+                          ? { label: proc.top.name, value: num(proc.top.registered), live: proc.open > 0 }
+                          : { label: 'Forms open', value: proc.withForm ? `${num(proc.open)} / ${num(proc.withForm)}` : 'None yet' }
+                  ]
+                : null,
+            cta: 'Open process analytics',
+            secondary: { label: 'Build a form', href: '/admin/website?tab=processes' }
         },
         {
             key: 'selection',
@@ -168,8 +190,8 @@ export default function AdminHome() {
                     What would you like to work on?
                 </h2>
                 <p className="ad-hero__sub">
-                    Four modules, one place. Registrations, AI Ready selection results, coding profiles and the home-page
-                    announcement — no developer needed for the day-to-day.
+                    Every module, one place. Programme and selection-process registrations, AI Ready selection results,
+                    coding profiles and the home-page announcement — no developer needed for the day-to-day.
                 </p>
             </section>
 

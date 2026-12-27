@@ -22,7 +22,7 @@ export default function CatalogTab({ kind }) {
             if (res.status === 401) { unauthorized(); return; }
             const json = await res.json();
             if (!json.success) throw new Error(json.message || 'Could not load programs and courses.');
-            setData({ programs: json.programs, courses: json.courses, intakes: json.intakes });
+            setData({ programs: json.programs, courses: json.courses, intakes: json.intakes, courseDrafts: json.courseDrafts || [] });
             setError('');
         } catch (e) {
             setError(e.message || 'Could not load programs and courses. Please check your connection.');
@@ -43,5 +43,5 @@ export default function CatalogTab({ kind }) {
     }
     return kind === 'programs'
         ? <ProgramsManager programs={data.programs} courses={data.courses} intakes={data.intakes} onChanged={load} />
-        : <CoursesManager courses={data.courses} programs={data.programs} onChanged={load} />;
+        : <CoursesManager courses={data.courses} programs={data.programs} drafts={data.courseDrafts} onChanged={load} />;
 }

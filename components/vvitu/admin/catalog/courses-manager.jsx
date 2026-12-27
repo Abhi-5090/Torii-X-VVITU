@@ -11,6 +11,7 @@ import {
     IconPlus, IconX, IconPencil, OrderArrows, Toggle, AccentField, PictureField, IconField, TagsField, LinesField,
     DeleteButton, moveItem, fieldError, linesToList, listToLines,
 } from './catalog-fields';
+import CourseDraftButton from './course-draft-button';
 
 // Admin → Programs & Courses → Courses: each course is one syllabus (what the
 // "Explore Syllabus" modal shows) plus its card in "Courses We Offer".
@@ -77,9 +78,16 @@ function toPayload(f) {
     };
 }
 
+/** A saved draft (course shape, possibly half-filled) -> form state. */
+const draftToForm = (d) => ({
+    ...toForm({ title: '', level: '', prerequisites: '', overview: '', outcomes: [], journey: [], modules: [], ...d.form, card: { ...(d.form?.card || {}) } }),
+    __draftId: d.id,
+});
+const draftTime = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
 const topicCount = (modules) => modules.reduce((s, m) => s + linesToList(m.topicsText).length, 0);
 
-export default function CoursesManager({ courses, programs, onChanged }) {
+export default function CoursesManager({ courses, programs, drafts = [], onChanged }) {
     const { unauthorized } = useAdmin();
     const [view, setView] = useState('list');
     const [editing, setEditing] = useState(null);
@@ -190,7 +198,8 @@ export default function CoursesManager({ courses, programs, onChanged }) {
         }
         setSubmitting(true);
         try {
-            const res = await fetch(editing ? `/api/admin/catalog/courses/${editing.id}` : '/api/admin/catalog/courses', {
+            // A new course begun with "Save as Draft": its draft is cleared once it is added.
+            const res = await fetch(editing ? `/api/admin/catalog/courses/${editing.id}` : `/api/admin/catalog/courses${form.__draftId ? `?draft=${encodeURIComponent(form.__draftId)}` : ''}`, {
                 method: editing ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(value),
@@ -539,6 +548,15 @@ export default function CoursesManager({ courses, programs, onChanged }) {
                         <div className="ann-form-footer evm-footer">
                             <span className="ann-form-hint">{editing ? 'Changes show on the website as soon as they are saved.' : 'Add the course here, then put it inside a programme from the Programs tab.'}</span>
                             {editing && <button type="button" className="dash-btn" onClick={cancel} disabled={submitting}>Cancel</button>}
+                            <CourseDraftButton
+                                form={form}
+                                setForm={setForm}
+                                editing={editing}
+                                toPayload={toPayload}
+                                onSaved={onChanged}
+                                disabled={submitting}
+                                savedAt={(editing ? drafts.find((d) => d.courseId === editing.id) : drafts.find((d) => d.id === form.__draftId))?.savedAt || null}
+                            />
                             <button type="submit" className="dash-btn dash-btn--primary" disabled={submitting}>
                                 {submitting ? 'Saving…' : editing ? 'Save Changes' : 'Add Course'}
                             </button>
@@ -550,6 +568,32 @@ export default function CoursesManager({ courses, programs, onChanged }) {
                             <p className="evm-help">{courses.length} {courses.length === 1 ? 'course' : 'courses'} · {shownCount} shown in “Courses We Offer”, in this order.</p>
                             <button type="button" className="dash-btn dash-btn--primary" onClick={startAdd}><IconPlus /> Add Course</button>
                         </div>
+                        {/* New courses saved with "Save as Draft" — not on the website. */}
+                        {drafts.filter((d) => !d.courseId).map((d) => (
+                            <div key={d.id} className="evm-card cat-card cat-draft-card">
+                                <span className="cat-card-icon cat-draft-icon" aria-hidden="true"><IconPencil /></span>
+                                <div className="evm-card-info">
+                                    <div className="evm-card-top">
+                                        <span className="cat-draft-pill">Draft</span>
+                                        <span className="evm-card-hidden">Not on the website</span>
+                                    </div>
+                                    <strong className="evm-card-title">{d.title || 'Untitled course'}</strong>
+                                    <span className="evm-card-meta">New course · saved {draftTime(d.savedAt)}</span>
+                                </div>
+                                <div className="evm-card-actions">
+                                    <button type="button" className="dash-btn dash-btn--primary" onClick={() => {
+                                        setForm(draftToForm(d)); setEditing(null); setErrors({}); setBanner(null); setImportNote(null); setPasteOpen(false); setView('form');
+                                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                                    }}><IconPencil /> Continue</button>
+                                    <DeleteButton label={`Discard the draft ${d.title || ''}`} onClick={async () => {
+                                        if (!window.confirm(`Discard the draft “${d.title || 'Untitled course'}”? This cannot be undone.`)) return;
+                                        const res = await fetch(`/api/admin/catalog/courses/drafts/${d.id}`, { method: 'DELETE' });
+                                        if (res.status === 401) { unauthorized(); return; }
+                                        await onChanged();
+                                    }} />
+                                </div>
+                            </div>
+                        ))}
                         {courses.length === 0 ? (
                             <div className="ann-history-empty">No courses yet. Use “Add Course” to add the first one.</div>
                         ) : list.map((c, i) => {
@@ -557,6 +601,7 @@ export default function CoursesManager({ courses, programs, onChanged }) {
                             const a = accentOf(c.card?.accent);
                             const inside = programsOf(c.key);
                             const topics = c.modules.reduce((s, m) => s + m.topics.length, 0);
+                            const draft = drafts.find((d) => d.courseId === c.id);
                             return (
                                 <div key={c.id} className={`evm-card cat-card ${c.card?.show ? '' : 'is-hidden'} ${editing?.id === c.id ? 'is-editing' : ''}`}>
                                     <OrderArrows index={i} count={list.length} label={c.title} disabled={busy} onMove={(d) => move(i, d)} />
@@ -567,6 +612,7 @@ export default function CoursesManager({ courses, programs, onChanged }) {
                                             {c.card?.show
                                                 ? <span className="ann-history-live"><IconCheckCircle /> Card shown</span>
                                                 : <span className="evm-card-hidden"><IconEyeOff /> Card hidden</span>}
+                                            {draft && <span className="cat-draft-pill" title={`Draft saved ${draftTime(draft.savedAt)}`}>Unsaved draft</span>}
                                         </div>
                                         <strong className="evm-card-title">{c.title}</strong>
                                         <span className="evm-card-meta">
@@ -574,6 +620,11 @@ export default function CoursesManager({ courses, programs, onChanged }) {
                                         </span>
                                     </div>
                                     <div className="evm-card-actions">
+                                        {draft && (
+                                            <button type="button" className="dash-btn dash-btn--primary" disabled={busy} onClick={() => { startEdit(c); setForm(draftToForm(draft)); }} title={`Continue the draft saved ${draftTime(draft.savedAt)}`}>
+                                                <IconPencil /> Continue draft
+                                            </button>
+                                        )}
                                         <button type="button" className="dash-btn" disabled={busy} onClick={() => startEdit(c)}><IconPencil /> Edit</button>
                                         <button type="button" className="dash-btn" disabled={busy} onClick={() => toggleShow(c)} title={c.card?.show ? 'Hide the card' : 'Show the card'}>
                                             {c.card?.show ? <><IconEyeOff /> Hide</> : <><IconEye /> Show</>}

@@ -918,18 +918,22 @@
 // Prefix .sr-*. Two glass cards stacked: the round lists (a six-tile funnel plus
 // the upload/preview) and the interview scoring (search → star form).
 
-// The landing page now has four module cards: two-up until there is room for
-// all four on one row, rather than three-and-an-orphan.
+// The landing page has five module cards (Selection Process Registrations
+// joined on 2026-12-27): two-up, with the odd one out spanning the row so it
+// reads as deliberate rather than an orphan; three-up once there is room.
 .ad-modules {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
     @media (min-width: 1560px) {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
     @media (max-width: $sh-md) {
         grid-template-columns: minmax(0, 1fr);
     }
+}
+@media (min-width: $sh-md + 1) and (max-width: 1559px) {
+    .ad-modules > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
 .ad-module--green .ad-module__glow {
@@ -4953,3 +4957,143 @@ th.is-sorted { color: var(--vvitu-primary); }
     .evm-count { margin-left: auto; }
 }
 .web-step-results { white-space: nowrap; }
+
+// ════════════════════════════════════════════════════════════════════════════
+// Admin → Website → Header (header-manager.jsx): the Register and Join
+// Community buttons. A live preview on top, built the website's way.
+// ════════════════════════════════════════════════════════════════════════════
+.web-hd-preview {
+    display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; padding: 16px 18px;
+    border-radius: 14px; background: var(--vvitu-bg-section); border: 1px solid var(--vvitu-border);
+}
+.web-hd-preview-label {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; color: var(--vvitu-muted);
+}
+.web-hd-preview-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px;
+    padding: 12px 14px; border-radius: 12px; background: var(--vvitu-bg-section-alt); border: 1px solid var(--vvitu-border);
+}
+.web-hd-btn {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 16px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; color: var(--vvitu-white);
+    &.is-wa { background: var(--vvitu-whatsapp); }
+    &.is-reg { background: var(--vvitu-primary); }
+}
+.web-hd-empty { font-style: normal; font-size: 13px; color: var(--vvitu-muted); }
+.web-hd-menu {
+    list-style: none; margin: 0 0 0 auto; padding: 6px; width: min(340px, 100%);
+    background: var(--vvitu-white); border: 1px solid var(--vvitu-border); border-radius: 14px; box-shadow: var(--vvitu-shadow-card);
+    li { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; }
+    li + li { border-top: 1px solid var(--vvitu-bg-section-alt); }
+    span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    strong { font-size: 13.5px; color: var(--vvitu-heading); }
+    small { font-size: 11.5px; color: var(--vvitu-body-alt); }
+    em {
+        flex-shrink: 0; font-style: normal; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+        color: var(--vvitu-muted); background: var(--vvitu-bg-section-alt);
+        &.is-open { color: var(--vvitu-success-strong); background: var(--vvitu-success-tint); }
+        &.is-hold { color: var(--vvitu-warning-strong); background: var(--vvitu-bg-warm-tint); }
+        &.is-closed { color: var(--vvitu-danger-strong); background: var(--vvitu-danger-tint); }
+    }
+}
+.web-hd-behaviour { margin: 0; font-size: 12.5px; color: var(--vvitu-body-alt); text-align: right; }
+
+.web-hd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; align-items: start; }
+.web-hd-sub {
+    margin: 18px 0 8px; font-size: 13px; font-weight: 800; color: var(--vvitu-heading);
+    display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+}
+
+.web-hd-option { align-items: flex-start; }
+.web-hd-option.is-off { background: var(--vvitu-bg-section); border-style: dashed; }
+.web-hd-kinds {
+    display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin-bottom: 10px;
+    border-radius: 12px; background: var(--vvitu-bg-section-alt);
+}
+.web-hd-kind {
+    padding: 6px 14px; border: 0; border-radius: 9px; background: transparent; cursor: pointer;
+    font: inherit; font-size: 12.5px; font-weight: 700; color: var(--vvitu-body-alt);
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    &:hover { color: var(--vvitu-heading); }
+    &.is-active { color: var(--vvitu-primary); background: var(--vvitu-white); box-shadow: var(--vvitu-shadow-neutral); }
+    &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 1px; }
+}
+
+.web-hd-group { grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 1.2fr) auto; align-items: start; }
+
+@media (max-width: 640px) {
+    .web-hd-grid { grid-template-columns: minmax(0, 1fr); }
+    .web-hd-preview-bar { justify-content: flex-start; }
+    .web-hd-menu { margin-left: 0; }
+    .web-hd-behaviour { text-align: left; }
+    .web-hd-group { grid-template-columns: minmax(0, 1fr) auto; }
+    .web-hd-group > .cat-order { grid-column: 1 / -1; }
+    .web-hd-group .ann-field { grid-column: 1; }
+    .web-hd-group > .evm-icon-btn { grid-column: 2; grid-row: 1; justify-self: end; }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Admin → Analytics: the Programmes / Selection processes switch, and the
+// selection-process view (process-analytics.jsx).
+// ════════════════════════════════════════════════════════════════════════════
+.ad-view {
+    display: flex; margin: 0 0 14px;
+    .cp-seg { max-width: 100%; overflow-x: auto; }
+}
+.ad-error {
+    display: flex; align-items: center; gap: 12px; border-color: var(--vvitu-danger-border);
+    color: var(--vvitu-danger); font-weight: 500; font-size: 13.5px;
+}
+.ad-error__icon { display: inline-flex; color: var(--vvitu-danger); }
+.ad-empty {
+    a { color: var(--vvitu-primary); font-weight: 700; }
+}
+.ad-pactions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ad-pactions a.cp-btn, .ad-pactions a.cp-btn:hover { text-decoration: none; }
+.ad-ptable {
+    .is-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td { vertical-align: middle; }
+}
+.ad-ptable-note { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 500; color: var(--vvitu-muted); }
+.ad-ptable-open { padding: 5px 12px; font-size: 12px; }
+@media (max-width: $sh-sm) {
+    // These buttons keep their words on a phone (the shared compact rule makes
+    // buttons icon-only there, which would leave "Open the process" blank).
+    .ad-pactions .cp-btn.cp-btn--compact { flex: 1 1 auto; justify-content: center; }
+    .ad-pactions .cp-btn.cp-btn--compact .cp-btn__text { display: inline; }
+}
+
+// Programs We Offer: a programme card's registration count (links to Analytics).
+.cat-card .cat-card-regs {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px;
+    padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; text-decoration: none;
+    color: var(--vvitu-primary-hover); background: var(--vvitu-bg-coral-tint);
+    b { font-variant-numeric: tabular-nums; }
+    svg { width: 13px; height: 13px; }
+    span { transition: transform 0.18s ease; }
+    &:hover span { transform: translateX(2px); }
+    &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 2px; }
+}
+
+// Courses We Offer: "Save as Draft" (course-draft-button.jsx) and saved drafts.
+.ann-form-footer .cat-draft-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--vvitu-warning-strong); background: var(--vvitu-bg-warm-tint); border-color: var(--vvitu-border-coral);
+    &:hover:not(:disabled) { background: var(--vvitu-bg-warm-offwhite); }
+}
+.ann-form-footer .cat-draft-status {
+    flex: 1 1 220px; font-size: 12.5px; font-weight: 600; color: var(--vvitu-success-strong);
+    &.is-error { color: var(--vvitu-danger-strong); }
+}
+.cat-draft-pill {
+    display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; color: var(--vvitu-warning-strong); background: var(--vvitu-bg-warm-tint);
+}
+.evm-card.cat-draft-card { border-style: dashed; background: var(--vvitu-bg-warm-offwhite); }
+.cat-card-icon.cat-draft-icon {
+    color: var(--vvitu-warning-strong); background: var(--vvitu-bg-warm-tint);
+    svg { width: 20px; height: 20px; }
+}
+@media (max-width: 640px) {
+    .ann-form-footer .cat-draft-status { flex-basis: 100%; }
+}

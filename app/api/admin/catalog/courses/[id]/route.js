@@ -3,6 +3,7 @@ import { getCatalogCoursesCollection, getCatalogProgramsCollection } from '../..
 import { validateCourse } from '../../../../../../lib/catalog-schema';
 import { toObjectId, withImageIds, imageIdsOf, claimImages, releaseImages } from '../../../../../../lib/catalog-store';
 import { json, unauthorized, invalid, readJson, existingKeys, courseContext, checkImages, catalogChanged } from '../../../../../../lib/catalog-admin';
+import { deleteCourseDraft } from '../../../../../../lib/catalog-drafts';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -35,6 +36,8 @@ export async function PUT(request, { params }) {
         const now = imageIdsOf(record);
         await claimImages(now);
         await releaseImages(imageIdsOf(existing).filter((x) => !now.includes(x)));
+        // Saved for real: the course's draft (if any) has done its job.
+        await deleteCourseDraft({ courseId: String(id) }).catch(() => {});
         catalogChanged();
         return json({ success: true, message: 'Course updated.' });
     } catch (error) {
@@ -89,6 +92,7 @@ export async function DELETE(request, { params }) {
         await programs.updateMany({ courseKeys: existing.key }, { $pull: { courseKeys: existing.key }, $set: { updatedAt: new Date() } });
         await courses.deleteOne({ _id: id });
         await releaseImages(imageIdsOf(existing));
+        await deleteCourseDraft({ courseId: String(id) }).catch(() => {});
         catalogChanged();
         return json({ success: true });
     } catch (error) {

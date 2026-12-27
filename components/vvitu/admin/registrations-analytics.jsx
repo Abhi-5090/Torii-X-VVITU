@@ -27,8 +27,16 @@ import { RANGES, RANGE_LABELS, formatDateTime } from '../dashboard/dashboard-the
 import { IconDownload, IconRefresh, IconAlert } from '../dashboard/dashboard-icons';
 import { IconPeople } from '../dashboard/coding/coding-icons';
 import { REGISTRATION_PROGRAMS } from '../../../lib/registration-schema';
+import ProcessAnalytics from './process-analytics';
 
 // Registrations analytics, one program at a time or all of them together.
+//
+// Two kinds of registration, one page (`?view=`):
+//   programs   (default) the programme intake — the Register form, one record
+//              per student per intake (vvitu_registrations), everything below
+//   processes  every selection process's own form (Admin → Website →
+//              Selection Process), in ProcessAnalytics — its questions are
+//              built per process, so it has its own charts
 //
 // The program and the range live in the URL (?program=&range=), so a refresh or a
 // shared link lands on the same figures. Every chart, the KPI tiles, the records
@@ -68,14 +76,16 @@ const keyOf = (program, range) => `${program}|${range}`;
 const num = (v) => Number(v || 0).toLocaleString('en-IN');
 
 function readUrl() {
-    if (typeof window === 'undefined') return { program: ALL, range: 'all', download: false };
+    if (typeof window === 'undefined') return { program: ALL, range: 'all', download: false, view: 'programs', process: ALL };
     const q = new URLSearchParams(window.location.search);
     const p = q.get('program');
     const r = q.get('range');
     return {
         program: PROGRAM_KEYS.has(p) ? p : ALL,
         range: RANGE_KEYS.has(r) ? r : 'all',
-        download: q.get('download') === '1'
+        download: q.get('download') === '1',
+        view: q.get('view') === 'processes' ? 'processes' : 'programs',
+        process: q.get('process') || ALL
     };
 }
 
@@ -90,6 +100,9 @@ export default function RegistrationsAnalytics() {
     const [refreshing, setRefreshing] = useState(false);
     const [downloading, setDownloading] = useState(false);
     const [autoRefresh, setAutoRefresh] = useState(false);
+    const [view, setView] = useState('programs');
+    const [process, setProcess] = useState(ALL);
+    const [processTotal, setProcessTotal] = useState(undefined);
     const selectionRef = useRef({ program, range });
     selectionRef.current = { program, range };
     const requestRef = useRef(0);
@@ -186,6 +199,8 @@ export default function RegistrationsAnalytics() {
         const initial = readUrl();
         setProgram(initial.program);
         setRange(initial.range);
+        setView(initial.view);
+        setProcess(initial.process);
         pendingDownload.current = initial.download;
         setUrlReady(true);
     }, []);
@@ -195,19 +210,37 @@ export default function RegistrationsAnalytics() {
         loadStats();
     }, [urlReady, program, range, loadStats]);
 
+    // The Selection processes pill shows its all-time count from the start,
+    // before anyone opens that view.
+    useEffect(() => {
+        let live = true;
+        (async () => {
+            try {
+                const res = await fetch('/api/admin/registrations/processes?range=all', { cache: 'no-store' });
+                const json = await res.json();
+                if (live && json?.success) setProcessTotal((t) => (t === undefined ? json.totals.total : t));
+            } catch { /* the pill just shows no count */ }
+        })();
+        return () => { live = false; };
+    }, []);
+
     // Nothing in flight may outlive the page.
     useEffect(() => () => abortRef.current?.abort(), []);
 
     useEffect(() => {
         if (!urlReady || typeof window === 'undefined') return;
         const url = new URL(window.location.href);
-        if (program === ALL) url.searchParams.delete('program');
+        if (program === ALL || view === 'processes') url.searchParams.delete('program');
         else url.searchParams.set('program', program);
+        if (view === 'processes') url.searchParams.set('view', 'processes');
+        else url.searchParams.delete('view');
+        if (view === 'processes' && process !== ALL) url.searchParams.set('process', process);
+        else url.searchParams.delete('process');
         if (range === 'all') url.searchParams.delete('range');
         else url.searchParams.set('range', range);
         url.searchParams.delete('download');
         window.history.replaceState(null, '', url);
-    }, [program, range, urlReady]);
+    }, [program, range, urlReady, view, process]);
 
     useEffect(() => {
         if (data && pendingDownload.current) {
@@ -302,6 +335,11 @@ export default function RegistrationsAnalytics() {
         ...programs.map((p) => ({ key: p.key, label: p.name, count: p.total, title: `${p.yearLabel} · ${p.open ? 'open' : 'closed'}` }))
     ];
     const rangeOptions = RANGES.map((r) => ({ key: r.key, label: r.label, title: RANGE_LABELS[r.key] }));
+    const viewOptions = [
+        { key: 'programs', label: 'Programmes', count: data ? grandTotal : undefined, title: 'The Register form — one record per student per intake' },
+        { key: 'processes', label: 'Selection processes', count: processTotal, title: 'Each selection process’s own registration form' },
+    ];
+    const isProcesses = view === 'processes';
 
     return (
         <>
@@ -317,8 +355,8 @@ export default function RegistrationsAnalytics() {
                     <div className="cp-topbar__titles">
                         <h1 className="cp-topbar__title">Registrations Analytics</h1>
                         <p className="cp-topbar__sub">
-                            {selectedName} · {rangeLabel}
-                            {data ? ` · updated ${formatDateTime(data.generatedAt)}` : ''}
+                            {isProcesses ? 'Selection processes' : selectedName} · {rangeLabel}
+                            {data && !isProcesses ? ` · updated ${formatDateTime(data.generatedAt)}` : ''}
                         </p>
                     </div>
                 </div>
@@ -335,6 +373,7 @@ export default function RegistrationsAnalytics() {
                         <span className="dash-toggle-label">Auto refresh</span>
                         <span className="dash-switch"><span className="dash-switch-knob" /></span>
                     </button>
+                    {!isProcesses && (<>
                     <button
                         type="button"
                         className={`cp-btn cp-btn--ghost cp-btn--compact${refreshing ? ' is-spinning' : ''}`}
@@ -353,8 +392,26 @@ export default function RegistrationsAnalytics() {
                     >
                         <IconDownload /> <span className="cp-btn__text">{downloading ? 'Preparing…' : 'Download Excel'}</span>
                     </button>
+                    </>)}
                 </div>
             </header>
+
+            {/* Which registrations: the programme intake, or the selection
+                processes' own forms. Each keeps its own figures below. */}
+            <div className="ad-view" role="group" aria-label="Which registrations">
+                <Segmented id="ad-view" label="Which registrations" value={view} onChange={setView} options={viewOptions} />
+            </div>
+
+            {isProcesses ? (
+                <ProcessAnalytics
+                    range={range}
+                    onRange={setRange}
+                    autoRefresh={autoRefresh}
+                    initialProcess={process}
+                    onProcessChange={setProcess}
+                    onTotal={(total) => { if (range === 'all') setProcessTotal(total); }}
+                />
+            ) : (<>
 
             {/* Program · range. Sticky, so the selection stays in reach; the progress
                 line along its bottom edge runs while a payload is on its way. */}
@@ -496,6 +553,7 @@ export default function RegistrationsAnalytics() {
                     </div>
                 </div>
             ) : null}
+            </>)}
         </>
     );
 }
