@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { answerText } from '../../../../lib/process-form-schema';
 import { buildReport, compareValues, STATUS } from '../../../../lib/registration-report';
 import { useAdmin } from '../admin-context';
-import { IconDownload, IconRefresh, IconSearch, IconTrash, IconAlert, IconInbox } from '../../dashboard/dashboard-icons';
+import { IconDownload, IconRefresh, IconSearch, IconTrash, IconAlert, IconInbox, IconCheckCircle } from '../../dashboard/dashboard-icons';
+import { IconPencil } from '../catalog/catalog-fields';
+import RegistrationEditDialog from './registration-edit-dialog';
 
 // Admin → Website → Selection Process → "Registrations" of one process.
 //
@@ -43,6 +45,8 @@ export default function ProcessRegistrations({ process, onBack, onCountChange })
     const [sort, setSort] = useState(null); // { col, dir: 'asc' | 'desc' }
     const [shown, setShown] = useState(PAGE);
     const [busyId, setBusyId] = useState(null);
+    const [editingRec, setEditingRec] = useState(null); // the record whose ✎ was pressed
+    const [notice, setNotice] = useState('');
 
     const load = useCallback(async () => {
         setLoading(true); setError('');
@@ -131,6 +135,14 @@ export default function ProcessRegistrations({ process, onBack, onCountChange })
         } finally {
             setBusyId(null);
         }
+    };
+
+    // After Edit → Save: swap the row in place (no reload, filters and sort kept).
+    const onEdited = (row, labels) => {
+        setData((d) => ({ ...d, rows: d.rows.map((y) => (y.id === row.id ? { ...y, ...row } : y)) }));
+        const who = editingRec?.name || row.answers?.['full-name'] || row.usn || row.registrationId;
+        setNotice(`Updated ${who} — ${labels.join(', ')}.`);
+        setEditingRec(null);
     };
 
     const download = (view) => {
@@ -290,6 +302,12 @@ export default function ProcessRegistrations({ process, onBack, onCountChange })
 
                     {!nothing && (
                         <>
+                            {notice && (
+                                <div className="ann-form-banner success web-regs-notice" role="status">
+                                    <IconCheckCircle /><span>{notice}</span>
+                                    <button type="button" className="ann-link-btn" onClick={() => setNotice('')}>Dismiss</button>
+                                </div>
+                            )}
                             <div className="web-regs-count">
                                 Showing <b>{fmt(Math.min(shown, filtered.length))}</b> of <b>{fmt(filtered.length)}</b>
                                 {filtered.length !== report.records.length && <> (filtered from {fmt(report.records.length)})</>}
@@ -321,7 +339,14 @@ export default function ProcessRegistrations({ process, onBack, onCountChange })
                                                     if (c.id === '__at') return <td key={c.id} className="web-regs-when">{x.reg ? formatIST(x.reg.createdAt) : <span className="web-regs-blank">—</span>}</td>;
                                                     const text = String(c.get(x) ?? '');
                                                     if (!text) return <td key={c.id}><span className="web-regs-blank">—</span></td>;
-                                                    if (c.code) return <td key={c.id}><code>{text}</code></td>;
+                                                    if (c.code) {
+                                                        return (
+                                                            <td key={c.id}>
+                                                                <code>{text}</code>
+                                                                {x.reg?.editedAt && <span className="web-regs-edited" title={`Corrected by an admin on ${formatIST(x.reg.editedAt)}`}>Edited</span>}
+                                                            </td>
+                                                        );
+                                                    }
                                                     if (c.usn) return <td key={c.id} className="web-regs-usn">{text}</td>;
                                                     const fileAns = c.q?.type === 'file' ? x.reg?.answers?.[c.q.id] : null;
                                                     if (fileAns?.fileId) {
@@ -338,7 +363,10 @@ export default function ProcessRegistrations({ process, onBack, onCountChange })
                                                 })}
                                                 <td>
                                                     {x.reg && (
-                                                        <button type="button" className="evm-icon-btn is-danger" disabled={busyId === x.reg.id} onClick={() => remove(x)} aria-label={`Delete registration ${x.reg.registrationId}`} title="Delete registration"><IconTrash /></button>
+                                                        <span className="web-regs-row-actions">
+                                                            <button type="button" className="evm-icon-btn" disabled={busyId === x.reg.id} onClick={() => setEditingRec(x)} aria-label={`Edit registration ${x.reg.registrationId}`} title="Edit registration"><IconPencil /></button>
+                                                            <button type="button" className="evm-icon-btn is-danger" disabled={busyId === x.reg.id} onClick={() => remove(x)} aria-label={`Delete registration ${x.reg.registrationId}`} title="Delete registration"><IconTrash /></button>
+                                                        </span>
                                                     )}
                                                 </td>
                                             </tr>
@@ -357,6 +385,17 @@ export default function ProcessRegistrations({ process, onBack, onCountChange })
                         </>
                     )}
                 </>
+            )}
+            {editingRec && data && (
+                <RegistrationEditDialog
+                    processId={process.id}
+                    fields={data.fields || []}
+                    record={editingRec}
+                    eligibility={elig ? e : null}
+                    removedQuestions={data.questions.filter((q) => q.removed)}
+                    onClose={() => setEditingRec(null)}
+                    onSaved={onEdited}
+                />
             )}
         </div>
     );

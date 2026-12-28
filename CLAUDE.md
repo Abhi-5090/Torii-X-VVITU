@@ -476,7 +476,7 @@ unauthenticated caller (verified on the original twelve, and on the events and t
 | `/api/admin/site/processes/[id]` | `PUT PATCH DELETE` | Replace / `show` · `hide` / delete. |
 | `/api/admin/site/processes/order` | `PUT` | Save the rotation order (every process once). |
 | `/api/admin/site/processes/draft` · `/[id]/draft` | `POST PUT DELETE` | Save / discard a draft (never on the site). |
-| `/api/admin/site/processes/[id]/registrations` (`/[regId]`) | `GET DELETE` | A process's registrations, eligible-vs-registered, Excel downloads. |
+| `/api/admin/site/processes/[id]/registrations` (`/[regId]`) | `GET` · `PATCH DELETE` | A process's registrations, eligible-vs-registered, Excel downloads. `PATCH` corrects a registration's answers (✎ beside the dustbin, `registration-edit-dialog.jsx`): only changed answers, same rules as the form, "one registration per value" kept by the unique index; files, an eligibility drive's roll number/list details and removed questions are read-only; `editedAt` + a short `edits` trail are stored and the row shows "Edited". |
 | `/api/admin/site/processes/[id]/files/[fileId]` | `GET` | A file a student uploaded with a registration (admin only). |
 | `/api/admin/site/eligibility` (`/[listId]`, `/rows`) | `POST GET PATCH PUT` | Upload / read / re-key / edit an eligibility or results sheet. |
 | `/api/admin/site/files` | `POST` | Upload an attachment's original PDF. |
