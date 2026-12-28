@@ -39,7 +39,8 @@ const VvituMain = ({ catalog, site }) => {
     const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
     // The live announcement now comes from the admin dashboard, not a hardcoded
     // file — null until it's fetched (or if nothing is currently published).
-    const [announcement, setAnnouncement] = useState(null);
+    // Every live announcement (newest first) — the pop-up turns through them.
+    const [announcements, setAnnouncements] = useState([]);
     // Admin → Website → Header: the Register and Join Community buttons.
     const header = site?.header || null;
     const processes = site?.processes || [];
@@ -62,24 +63,20 @@ const VvituMain = ({ catalog, site }) => {
         window.scrollTo(0, 0);
     }, []);
 
-    // Fetch whatever announcement is currently live from the admin dashboard.
-    // Auto-open it once per visitor per announcement id — dismissing one stores
-    // its id, so refreshes/returns don't nag, but a *new* announcement (a new
-    // id) always gets shown even if an older one was already dismissed.
+    // Every live announcement, from the admin dashboard. Shown to everyone who
+    // opens the site, on every visit (2026-12-28 — an announcement is meant to
+    // be seen, so it no longer stays away once dismissed). The bell in the
+    // header brings it back after "Got it".
     useEffect(() => {
         let cancelled = false;
         (async () => {
             try {
                 const res = await fetch('/api/announcements/active', { cache: 'no-store' });
                 const json = await res.json();
-                if (cancelled || !json?.announcement) return;
-                setAnnouncement(json.announcement);
-
-                let seen = null;
-                try { seen = window.localStorage.getItem('vvitu_announcement_seen'); } catch { /* private mode */ }
-                if (seen !== json.announcement.id) {
-                    window.setTimeout(() => { if (!cancelled) setIsAnnouncementOpen(true); }, 600);
-                }
+                const list = json?.announcements?.length ? json.announcements : json?.announcement ? [json.announcement] : [];
+                if (cancelled || !list.length) return;
+                setAnnouncements(list);
+                window.setTimeout(() => { if (!cancelled) setIsAnnouncementOpen(true); }, 600);
             } catch { /* no announcement — fail silently, nothing to show */ }
         })();
         return () => { cancelled = true; };
@@ -92,12 +89,7 @@ const VvituMain = ({ catalog, site }) => {
     const handleCloseRegister = () => setIsRegisterOpen(false);
 
     const handleOpenAnnouncement = () => setIsAnnouncementOpen(true);
-    const handleCloseAnnouncement = () => {
-        setIsAnnouncementOpen(false);
-        try {
-            if (announcement) window.localStorage.setItem('vvitu_announcement_seen', announcement.id);
-        } catch { /* private mode — it'll just re-open next visit */ }
-    };
+    const handleCloseAnnouncement = () => setIsAnnouncementOpen(false);
 
     // One of the Register button's options: a programme intake, a selection
     // process's own form, or an outside link.
@@ -123,7 +115,7 @@ const VvituMain = ({ catalog, site }) => {
                 onOpenRegister={handleOpenRegister}
                 onOpenAnnouncements={handleOpenAnnouncement}
                 onOpenWhatsApp={handleOpenWhatsApp}
-                announcementCount={announcement ? 1 : 0}
+                announcementCount={announcements.length}
                 hiddenSections={site?.hidden}
                 register={header?.register}
                 registerOptions={registerOptions}
@@ -170,7 +162,7 @@ const VvituMain = ({ catalog, site }) => {
                 isOpen={isAnnouncementOpen}
                 onClose={handleCloseAnnouncement}
                 onJoinCommunity={handleJoinCommunityFromAnnouncement}
-                announcement={announcement}
+                announcements={announcements}
             />
 
             {/* WhatsApp community chooser (Community + Year-wise Groups tabs) */}

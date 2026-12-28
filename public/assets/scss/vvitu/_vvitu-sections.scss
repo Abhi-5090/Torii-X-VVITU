@@ -13053,3 +13053,448 @@
   .vvitu-header .vvitu-register-scrim { animation: none; }
   .vvitu-header .vvitu-register-caret { transition: none; }
 }
+
+// ---------------------------------------------------------------
+// Announcement pop-up — every live announcement, as a 3D carousel
+// (announcement-modal.jsx). 1 → the poster alone; 2 → a card that flips;
+// 3+ → a prism (triangle, square box, pentagon…) that turns every 3 s.
+// Its own class names (.vvitu-annx-*), so the old pop-up rules above cannot
+// leak in. The face size lives in two custom properties so the prism maths in
+// the component (multiples of --annx-face-w) holds at every screen size.
+// ---------------------------------------------------------------
+@property --annx-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.vvitu-annx {
+  --annx-face-h: min(62vh, 620px);
+  --annx-face-h: min(62dvh, 620px);
+  --annx-face-w: min(calc(var(--annx-face-h) * 0.72), 86vw);
+
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  overflow: hidden;
+  font-family: var(--vvitu-font-primary);
+  background: var(--vvitu-ann-scrim);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+
+  @media (max-width: 600px) {
+    --annx-face-w: min(84vw, 420px);
+    --annx-face-h: min(calc(var(--annx-face-w) * 1.25), 58vh);
+    --annx-face-h: min(calc(var(--annx-face-w) * 1.25), 58dvh);
+    padding: 14px 12px;
+  }
+}
+
+// The spotlight: a warm pool of light that slowly breathes behind the card.
+.vvitu-annx .vvitu-annx-spot {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(40% 36% at 50% 42%, var(--vvitu-ann-spot), transparent 70%),
+    radial-gradient(36% 30% at 50% 78%, var(--vvitu-ann-spot-2), transparent 70%);
+  animation: annx-spot 6s ease-in-out infinite;
+}
+
+@keyframes annx-spot {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.vvitu-annx .vvitu-annx-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--vvitu-white);
+  background: var(--vvitu-ann-glass);
+  border: 1px solid var(--vvitu-ann-glass-border);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.25s ease;
+
+  &:hover { background: var(--vvitu-primary); border-color: var(--vvitu-primary); transform: rotate(90deg); }
+  &:focus-visible { outline: 2px solid var(--vvitu-white); outline-offset: 3px; }
+
+  @media (max-width: 600px) { top: 10px; right: 10px; width: 40px; height: 40px; }
+}
+
+.vvitu-annx .vvitu-annx-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  transform-style: preserve-3d;
+
+  @media (max-width: 600px) { gap: 12px; }
+}
+
+// ── The badge ──
+.vvitu-annx .vvitu-annx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px 7px 8px;
+  color: var(--vvitu-white);
+  background: var(--vvitu-ann-glass);
+  border: 1px solid var(--vvitu-ann-glass-border);
+  border-radius: 999px;
+  box-shadow: 0 8px 30px var(--vvitu-ann-spot);
+}
+
+.vvitu-annx .vvitu-annx-badge-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--vvitu-gradient-primary);
+  animation: annx-wiggle 2.4s ease-in-out infinite;
+
+  svg { position: relative; z-index: 1; }
+
+  // Two rings that keep pulsing out — "look here".
+  i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 2px solid var(--vvitu-primary);
+    animation: annx-ping 2s ease-out infinite;
+  }
+  i + i { animation-delay: 1s; }
+}
+
+@keyframes annx-ping {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes annx-wiggle {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  76% { transform: rotate(-14deg); }
+  84% { transform: rotate(12deg); }
+  92% { transform: rotate(-6deg); }
+}
+
+.vvitu-annx .vvitu-annx-badge-text {
+  font-family: var(--vvitu-font-heading);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  padding-right: 6px;
+}
+
+.vvitu-annx .vvitu-annx-badge-count {
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--vvitu-heading);
+  background: var(--vvitu-white);
+  border-radius: 999px;
+
+  small { font-size: 11px; font-weight: 700; color: var(--vvitu-muted); }
+}
+
+// ── The stage and the prism ──
+.vvitu-annx .vvitu-annx-stage {
+  position: relative;
+  width: var(--annx-face-w);
+  height: var(--annx-face-h);
+  perspective: 1800px;
+  touch-action: pan-y;
+}
+
+// The glow round the front face: a conic gradient whose angle turns, blurred.
+.vvitu-annx .vvitu-annx-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 26px;
+  pointer-events: none;
+  background: conic-gradient(from var(--annx-angle), var(--vvitu-primary), var(--vvitu-tertiary), var(--vvitu-star), var(--vvitu-secondary), var(--vvitu-primary));
+  filter: blur(14px);
+  opacity: 0.85;
+  animation: annx-halo 4s linear infinite;
+}
+
+@keyframes annx-halo {
+  to { --annx-angle: 360deg; }
+}
+
+.vvitu-annx .vvitu-annx-breath {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.vvitu-annx .vvitu-annx-prism {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 1s cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+
+.vvitu-annx .vvitu-annx-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+
+  // The faces turned away are shaded, so the prism reads as a solid.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    background: var(--vvitu-ann-shade);
+    opacity: 1;
+    pointer-events: none;
+    transition: opacity 0.9s ease;
+  }
+  &.is-front::after { opacity: 0; }
+}
+
+.vvitu-annx.is-single .vvitu-annx-face::after { display: none; }
+
+// ── One announcement ──
+.vvitu-annx .vvitu-annx-card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--vvitu-darker-gray);
+  box-shadow: var(--vvitu-ann-shadow);
+}
+
+.vvitu-annx .vvitu-annx-backdrop {
+  position: absolute;
+  inset: -30px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(26px) saturate(1.2);
+  opacity: 0.75;
+  transform: scale(1.1);
+}
+
+.vvitu-annx .vvitu-annx-poster {
+  position: absolute;
+  inset: 0;
+  display: block;
+
+  img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    user-select: none;
+  }
+}
+
+.vvitu-annx .vvitu-annx-ribbon {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vvitu-white);
+  background: var(--vvitu-gradient-primary);
+  border-radius: 999px;
+  box-shadow: var(--vvitu-shadow-coral-glow);
+
+  strong { font-weight: 800; }
+}
+
+.vvitu-annx .vvitu-annx-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 40px 18px 16px;
+  color: var(--vvitu-white);
+  background: linear-gradient(180deg, transparent, var(--vvitu-ann-caption) 55%);
+
+  strong { font-family: var(--vvitu-font-heading); font-size: 17px; font-weight: 800; line-height: 1.25; }
+  span { font-size: 13px; line-height: 1.45; opacity: 0.9; }
+}
+
+// ── Prev / next ──
+.vvitu-annx .vvitu-annx-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 4;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--vvitu-white);
+  background: var(--vvitu-ann-glass);
+  border: 1px solid var(--vvitu-ann-glass-border);
+  border-radius: 50%;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+
+  &.is-prev { left: -68px; }
+  &.is-next { right: -68px; }
+
+  &:hover { background: var(--vvitu-primary); border-color: var(--vvitu-primary); box-shadow: var(--vvitu-shadow-coral-glow); }
+  &.is-prev:hover { transform: translate(-3px, -50%); }
+  &.is-next:hover { transform: translate(3px, -50%); }
+  &:active { transform: translateY(-50%) scale(0.94); }
+  &:focus-visible { outline: 2px solid var(--vvitu-white); outline-offset: 3px; }
+
+  // Not enough room beside the card: the arrows sit on its edges.
+  @media (max-width: 760px) {
+    width: 42px;
+    height: 42px;
+    background: var(--vvitu-ann-glass-strong);
+    &.is-prev { left: -10px; }
+    &.is-next { right: -10px; }
+  }
+}
+
+// ── Dots, with the 3 seconds filling the live one ──
+.vvitu-annx .vvitu-annx-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vvitu-annx .vvitu-annx-dot {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--vvitu-ann-glass-strong);
+  cursor: pointer;
+  transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1), background 0.3s ease;
+
+  &.is-active { width: 38px; background: var(--vvitu-ann-glass-border); }
+  &:focus-visible { outline: 2px solid var(--vvitu-white); outline-offset: 3px; }
+}
+
+.vvitu-annx .vvitu-annx-dot-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--vvitu-gradient-primary);
+  transform-origin: left center;
+  animation: annx-fill linear forwards;
+}
+
+.vvitu-annx .vvitu-annx-dot.is-active:not(:has(.vvitu-annx-dot-fill)) { background: var(--vvitu-primary); }
+
+@keyframes annx-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+// ── Actions ──
+.vvitu-annx .vvitu-annx-actions {
+  display: flex;
+  gap: 10px;
+  width: var(--annx-face-w);
+}
+
+.vvitu-annx .vvitu-annx-btn-primary,
+.vvitu-annx .vvitu-annx-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px;
+  font-family: var(--vvitu-font-primary);
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover { transform: translateY(-2px); }
+  &:focus-visible { outline: 2px solid var(--vvitu-white); outline-offset: 3px; }
+}
+
+.vvitu-annx .vvitu-annx-btn-primary {
+  flex: 1;
+  color: var(--vvitu-white);
+  background: var(--vvitu-whatsapp);
+  border: 0;
+
+  &:hover { background: var(--vvitu-whatsapp-hover); }
+}
+
+.vvitu-annx .vvitu-annx-btn-ghost {
+  flex: 0 0 auto;
+  min-width: 96px;
+  color: var(--vvitu-white);
+  background: var(--vvitu-ann-glass);
+  border: 1px solid var(--vvitu-ann-glass-border);
+
+  &:hover { background: var(--vvitu-ann-glass-strong); }
+}
+
+@media (max-width: 600px) {
+  .vvitu-annx .vvitu-annx-btn-primary,
+  .vvitu-annx .vvitu-annx-btn-ghost { height: 44px; font-size: 13px; }
+  .vvitu-annx .vvitu-annx-btn-ghost { min-width: 80px; }
+  .vvitu-annx .vvitu-annx-caption strong { font-size: 15px; }
+}
+
+// Reduced motion: no turning, no breathing — the front face simply fades in.
+.vvitu-annx.is-still .vvitu-annx-prism { transform: none; transition: none; }
+.vvitu-annx.is-still .vvitu-annx-face {
+  transform: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+
+  &.is-front { opacity: 1; }
+  &::after { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-annx .vvitu-annx-spot,
+  .vvitu-annx .vvitu-annx-halo,
+  .vvitu-annx .vvitu-annx-badge-icon,
+  .vvitu-annx .vvitu-annx-badge-icon i { animation: none; }
+  .vvitu-annx .vvitu-annx-badge-icon i { display: none; }
+}
+

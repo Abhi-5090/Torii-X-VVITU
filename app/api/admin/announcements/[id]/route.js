@@ -118,7 +118,7 @@ export async function PATCH(request, { params }) {
                 });
                 break;
             default:
-                await collection.updateMany({ isActive: true }, { $set: { isActive: false } });
+                // Goes live alongside any others (the home page turns through them all).
                 await collection.updateOne({ _id: id }, { $set: { isActive: true, updatedAt: now } });
         }
         return NextResponse.json({ success: true });

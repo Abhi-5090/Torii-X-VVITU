@@ -111,7 +111,9 @@ export async function POST(request) {
     }
 
     try {
-        await collection.updateMany({ isActive: true }, { $set: { isActive: false } });
+        // Several announcements can be live at once (2026-12-28): the home page
+        // shows every live one, turning in a carousel. Publishing no longer
+        // takes the others down — deactivate one from History to retire it.
         const now = new Date();
         const doc = {
             exclusiveFor,
