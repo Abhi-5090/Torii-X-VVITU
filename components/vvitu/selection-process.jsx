@@ -7,6 +7,7 @@ import { toSiteProcess } from '../../lib/site-schema';
 import { formatClosesAt, formatOpensAt, liveRegistrationState } from '../../lib/process-form-schema';
 import dynamic from 'next/dynamic';
 import ProcessRegisterModal from './process-register-modal';
+import { prepareCelebration } from './celebrate';
 
 // The attachment viewer (book page-turns) loads only when a student opens one.
 const AttachmentViewer = dynamic(() => import('./attachment-viewer'), { ssr: false });
@@ -639,6 +640,10 @@ const SelectionProcess = ({ processes }) => {
                                                     type="button"
                                                     className={`vvitu-sp-results-btn${s.isFinal ? ' is-final' : ''}`}
                                                     onClick={() => setResults({ processId: process.id, processName: process.name, step: s })}
+                                                    // The final list opens with confetti: fetch it before the click.
+                                                    onPointerEnter={s.isFinal ? prepareCelebration : undefined}
+                                                    onFocus={s.isFinal ? prepareCelebration : undefined}
+                                                    onTouchStart={s.isFinal ? prepareCelebration : undefined}
                                                     aria-haspopup="dialog"
                                                     aria-label={s.isFinal
                                                         ? `Selected students of ${process.name} — ${s.results.count} selected`

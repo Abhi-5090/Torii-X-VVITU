@@ -52,6 +52,17 @@ async function getFire() {
     return fire;
 }
 
+/**
+ * Start fetching the confetti library ahead of the click (the final stage's
+ * button calls this on hover / focus / touch), so the first burst is not
+ * held up by the download. Safe to call any number of times.
+ */
+let preloading = null;
+export function prepareCelebration() {
+    if (typeof window === 'undefined' || preloading) return;
+    preloading = import('canvas-confetti').catch(() => { preloading = null; });
+}
+
 const later = (ms, fn) => {
     const t = window.setTimeout(() => { timers.delete(t); fn(); }, ms);
     timers.add(t);
