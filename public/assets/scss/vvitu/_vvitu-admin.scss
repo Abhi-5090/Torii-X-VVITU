@@ -5097,3 +5097,92 @@ th.is-sorted { color: var(--vvitu-primary); }
 @media (max-width: 640px) {
     .ann-form-footer .cat-draft-status { flex-basis: 100%; }
 }
+
+// ════════════════════════════════════════════════════════════════════════════
+// Selection Process → Registrations: ✎ Edit beside the dustbin, and its dialog
+// (registration-edit-dialog.jsx). Rendered into <body>, so the dialog's rules
+// hang off .web-re-overlay.
+// ════════════════════════════════════════════════════════════════════════════
+.web-regs-row-actions { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.web-regs-edited {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; vertical-align: middle;
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.02em; color: var(--vvitu-info-strong); background: var(--vvitu-bg-section-alt);
+}
+.web-regs-notice { margin-bottom: 10px; .ann-link-btn { margin-left: auto; } }
+
+.web-re-overlay {
+    position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+    background: var(--vvitu-scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    font-family: var(--vvitu-font-primary); animation: web-re-fade 0.18s ease;
+}
+.web-re-dialog {
+    width: 100%; max-width: 640px; max-height: min(820px, calc(100dvh - 48px));
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--vvitu-white); border: 1px solid var(--vvitu-border); border-radius: 20px; box-shadow: var(--vvitu-shadow-hover);
+    animation: web-re-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.web-re-head {
+    flex-shrink: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 18px 20px 14px; border-bottom: 1px solid var(--vvitu-border); background: var(--vvitu-bg-section);
+    h3 { margin: 4px 0 0; font-size: 18px; font-weight: 800; color: var(--vvitu-heading); }
+}
+.web-re-kicker {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--vvitu-muted);
+    code { font-size: 11.5px; letter-spacing: 0; text-transform: none; color: var(--vvitu-heading); }
+}
+.web-re-body {
+    flex: 1; overflow: auto; overscroll-behavior: contain; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px;
+    .ann-field.is-changed input, .ann-field.is-changed textarea, .ann-field.is-changed select { border-color: var(--vvitu-tertiary); background: var(--vvitu-bg-warm-offwhite); }
+}
+// Every answer type gets the admin's input look — the shared .ann-field rule
+// only covers text and url, which left mobile / email / number / date boxes
+// in the browser's default style here.
+.web-re-body .ann-field input:not([type="checkbox"]) {
+    width: 100%; padding: 10px 13px; border: 1px solid var(--vvitu-border);
+    border-radius: var(--vvitu-radius); font-family: var(--vvitu-font-primary);
+    font-size: 13.5px; color: var(--vvitu-heading); background: var(--vvitu-bg-section);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    &:focus { outline: none; border-color: var(--vvitu-primary); background: var(--vvitu-white); box-shadow: 0 0 0 3px var(--vvitu-danger-tint); }
+    &[aria-invalid="true"] { border-color: var(--vvitu-danger); }
+}
+.web-re-changed {
+    margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+    color: var(--vvitu-warning-strong); background: var(--vvitu-bg-warm-tint);
+}
+.web-re-was { font-size: 12px; color: var(--vvitu-body-alt); }
+.web-re-note { margin: 0; font-size: 12.5px; color: var(--vvitu-muted); }
+.web-re-readonly {
+    padding: 12px 14px; border-radius: 12px; background: var(--vvitu-bg-section); border: 1px dashed var(--vvitu-border);
+    dl { margin: 8px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+    dt { font-size: 11px; font-weight: 700; color: var(--vvitu-muted); }
+    dd { margin: 0; font-size: 13.5px; color: var(--vvitu-heading); overflow-wrap: anywhere; }
+    a { color: var(--vvitu-primary); font-weight: 600; }
+}
+.web-re-checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.web-re-check {
+    display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--vvitu-border); background: var(--vvitu-white); font-size: 13px; color: var(--vvitu-body);
+    input { accent-color: var(--vvitu-primary); }
+    &.is-on { border-color: var(--vvitu-primary); background: var(--vvitu-bg-coral-tint); color: var(--vvitu-heading); }
+}
+.web-re-foot {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+    padding: 12px 20px; border-top: 1px solid var(--vvitu-border); background: var(--vvitu-white);
+}
+.web-re-hint { margin-right: auto; font-size: 12.5px; color: var(--vvitu-body-alt); }
+
+@keyframes web-re-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes web-re-in { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+// Phones: a sheet that fills the screen, buttons at the thumb.
+@media (max-width: $sh-sm) {
+    .web-re-overlay { align-items: flex-end; padding: 0; }
+    .web-re-dialog { max-width: 100%; max-height: 94dvh; border-radius: 20px 20px 0 0; border-bottom: 0; }
+    .web-re-readonly dl { grid-template-columns: minmax(0, 1fr); }
+    .web-re-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .web-re-foot .dash-btn { flex: 1 1 auto; justify-content: center; }
+    .web-re-hint { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .web-re-overlay, .web-re-dialog { animation: none; }
+}
