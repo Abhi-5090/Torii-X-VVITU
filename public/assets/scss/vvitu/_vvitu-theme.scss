@@ -58,6 +58,18 @@
 
   --vvitu-scrim:               rgba(15, 23, 42, 0.45);   // dims the page behind a phone bottom sheet (header Register menu)
 
+  // ── Announcement pop-up (announcement-modal.jsx) ──
+  // A darker, warmer stage than other dialogs: it is meant to stop the eye.
+  --vvitu-ann-scrim:           rgba(6, 10, 22, 0.80);
+  --vvitu-ann-spot:            rgba(226, 84, 76, 0.34);   // the coral spotlight behind the card
+  --vvitu-ann-spot-2:          rgba(242, 166, 59, 0.22);  // amber, lower down
+  --vvitu-ann-glass:           rgba(255, 255, 255, 0.14); // arrows, badge, close on the dark stage
+  --vvitu-ann-glass-strong:    rgba(255, 255, 255, 0.24);
+  --vvitu-ann-glass-border:    rgba(255, 255, 255, 0.30);
+  --vvitu-ann-caption:         rgba(8, 12, 24, 0.86);     // under the title / note on a poster
+  --vvitu-ann-shade:           rgba(8, 12, 24, 0.55);     // the faces turned away
+  --vvitu-ann-shadow:          0 40px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+
   // ── Shadows ──
   --vvitu-shadow-card:         0 10px 40px rgba(15, 23, 42, 0.06);
   --vvitu-shadow-hover:        0 14px 40px rgba(15, 23, 42, 0.12);

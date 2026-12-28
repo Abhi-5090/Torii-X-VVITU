@@ -68,15 +68,17 @@ export async function GET(request) {
 
     const announcements = (async () => {
         const collection = await getAnnouncementsCollection();
-        const [live, total] = await Promise.all([
+        const [live, total, liveCount] = await Promise.all([
             collection.findOne(
                 { isActive: true },
                 { projection: { _id: 1, title: 1, exclusiveFor: 1, createdAt: 1 }, sort: { createdAt: -1 } }
             ),
-            collection.countDocuments({})
+            collection.countDocuments({}),
+            collection.countDocuments({ isActive: true })
         ]);
         return {
             total,
+            liveCount,
             live: live ? { id: String(live._id), title: live.title || null, exclusiveFor: live.exclusiveFor || null, createdAt: live.createdAt } : null
         };
     })();

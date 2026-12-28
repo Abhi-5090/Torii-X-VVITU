@@ -137,10 +137,10 @@ export default function AdminHome() {
             tone: 'blue',
             Icon: IconMegaphone,
             title: 'Announcements',
-            blurb: 'The pop-up every visitor sees on the home page. Publish a poster, swap the live one, or take it down.',
+            blurb: 'The pop-up every visitor sees on the home page. Publish posters — several live ones turn in a 3D carousel — or take one down.',
             stats: ann
                 ? [
-                      { label: 'Live now', value: ann.live ? ann.live.title || ann.live.exclusiveFor || 'Untitled' : 'Nothing live', live: Boolean(ann.live) },
+                      { label: 'Live now', value: ann.liveCount > 1 ? `${num(ann.liveCount)} in a carousel` : ann.live ? ann.live.title || ann.live.exclusiveFor || 'Untitled' : 'Nothing live', live: Boolean(ann.live) },
                       { label: 'Published', value: num(ann.total) },
                       { label: 'Last published', value: ann.live?.createdAt ? formatDate(ann.live.createdAt) : '—' }
                   ]

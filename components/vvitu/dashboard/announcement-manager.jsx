@@ -462,7 +462,7 @@ export default function AnnouncementManager({ isOpen = true, onClose, embedded =
                             </div>
 
                             <div className="ann-form-footer">
-                                <span className="ann-form-hint">Publishing deactivates whatever announcement is currently live — it stays saved in History.</span>
+                                <span className="ann-form-hint">Publishing adds it to the live announcements — the home page shows every live one, turning in a carousel. Deactivate one in History to take it down.</span>
                                 <button type="submit" className="dash-btn dash-btn--primary" disabled={submitting}>
                                     {submitting ? 'Publishing…' : 'Publish Announcement'}
                                 </button>

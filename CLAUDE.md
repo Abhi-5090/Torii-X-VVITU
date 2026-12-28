@@ -438,7 +438,7 @@ prerendered — these all read live data.
 |---|---|---|
 | `/api/register` | `POST` | Submit a registration. `GET` is a health check. |
 | `/api/register/lookup` | `GET` | Type-ahead over the eligibility roster (roster-gated intakes only). Returns name/roll/branch/batch — **never contact details**. |
-| `/api/announcements/active` | `GET` | The currently published announcement, if any. |
+| `/api/announcements/active` | `GET` | Every live announcement, newest first (`announcements`, max 8; `announcement` = the newest, for older callers). Several can be live at once since 2026-12-28 — publishing no longer takes the others down. The site shows them on every visit in `announcement-modal.jsx`: 1 alone, 2 a flip card, 3+ a turning prism (triangle, box…), every 3 s, arrows / ← → / dots / swipe, held while a mouse rests on the card. |
 | `/api/announcements/image/[id]` | `GET` | Streams a poster out of MongoDB. |
 | `/api/events` | `GET` | Published events, plus `builtinIds` so the client knows which `events-data.js` entries the database now owns. Fails soft to an empty list. 60s shared cache. |
 | `/api/events/image/[id]` | `GET` | Streams an event photo out of MongoDB (immutable, cached forever). |
