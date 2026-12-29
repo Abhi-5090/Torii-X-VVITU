@@ -141,7 +141,7 @@ export default function AdminHome() {
             stats: ann
                 ? [
                       { label: 'Live now', value: ann.liveCount > 1 ? `${num(ann.liveCount)} in a carousel` : ann.live ? ann.live.title || ann.live.exclusiveFor || 'Untitled' : 'Nothing live', live: Boolean(ann.live) },
-                      { label: 'Published', value: num(ann.total) },
+                      { label: 'Scheduled', value: ann.scheduledCount ? num(ann.scheduledCount) : 'None', accent: ann.scheduledCount > 0 },
                       { label: 'Last published', value: ann.live?.createdAt ? formatDate(ann.live.createdAt) : '—' }
                   ]
                 : null,
