@@ -67,19 +67,33 @@ const VvituMain = ({ catalog, site }) => {
     // opens the site, on every visit (2026-12-28 — an announcement is meant to
     // be seen, so it no longer stays away once dismissed). The bell in the
     // header brings it back after "Got it".
+    //
+    // Scheduled ones (Admin → Announcements → Schedule) appear at their time:
+    // the server says when the next start / end is due (`nextChangeAt`), and a
+    // page left open fetches again then — a NEW announcement opens the pop-up.
     useEffect(() => {
         let cancelled = false;
-        (async () => {
+        let timer = null;
+        let seen = new Set();
+        const load = async (first) => {
             try {
                 const res = await fetch('/api/announcements/active', { cache: 'no-store' });
                 const json = await res.json();
+                if (cancelled) return;
                 const list = json?.announcements?.length ? json.announcements : json?.announcement ? [json.announcement] : [];
-                if (cancelled || !list.length) return;
+                const fresh = list.some((a) => !seen.has(a.id));
+                seen = new Set(list.map((a) => a.id));
                 setAnnouncements(list);
-                window.setTimeout(() => { if (!cancelled) setIsAnnouncementOpen(true); }, 600);
+                if (list.length && (first || fresh)) window.setTimeout(() => { if (!cancelled) setIsAnnouncementOpen(true); }, first ? 600 : 0);
+                if (!list.length) setIsAnnouncementOpen(false);
+                const next = json?.nextChangeAt ? new Date(json.nextChangeAt).getTime() - Date.now() : null;
+                // Within a day (a longer wait just reloads on the next visit); a
+                // second late, so the server's clock has certainly passed it.
+                if (next !== null && next > 0 && next < 24 * 60 * 60 * 1000) timer = window.setTimeout(() => load(false), next + 1000);
             } catch { /* no announcement — fail silently, nothing to show */ }
-        })();
-        return () => { cancelled = true; };
+        };
+        load(true);
+        return () => { cancelled = true; if (timer) window.clearTimeout(timer); };
     }, []);
 
     const handleOpenRegister = (programKey) => {

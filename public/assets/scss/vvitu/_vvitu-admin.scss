@@ -5186,3 +5186,109 @@ th.is-sorted { color: var(--vvitu-primary); }
 @media (prefers-reduced-motion: reduce) {
     .web-re-overlay, .web-re-dialog { animation: none; }
 }
+
+// ════════════════════════════════════════════════════════════════════════════
+// Admin → Announcements: Everyone, the scheduler, preview, and the list
+// grouped Live & Scheduled / Ended (announcement-scheduling.jsx).
+// ════════════════════════════════════════════════════════════════════════════
+.ann-tier-grid .ann-tier-chip.ann-tier-everyone { grid-column: 1 / -1; }
+
+// Status: a dot and a word.
+.ann-status-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.02em;
+    i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    &.is-live { color: var(--vvitu-success-strong); background: var(--vvitu-success-tint); i { animation: ann-live-dot 1.6s ease-in-out infinite; } }
+    &.is-scheduled { color: var(--vvitu-info-strong); background: var(--vvitu-bg-section-alt); }
+    &.is-ended, &.is-off { color: var(--vvitu-muted); background: var(--vvitu-bg-section-alt); }
+}
+@keyframes ann-live-dot { 50% { opacity: 0.35; } }
+.ann-history-date.is-scheduled { color: var(--vvitu-info-strong); font-weight: 600; }
+
+// ── The scheduler ──
+.ann-when { display: flex; flex-direction: column; gap: 10px; }
+.ann-when-mode {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--vvitu-bg-section-alt);
+    button {
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 10px; border: 0; border-radius: 9px;
+        font: inherit; font-size: 13px; font-weight: 700; color: var(--vvitu-body-alt); background: transparent; cursor: pointer;
+        transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+        &:hover { color: var(--vvitu-heading); }
+        &.is-active { color: var(--vvitu-primary); background: var(--vvitu-white); box-shadow: var(--vvitu-shadow-neutral); }
+        &:focus-visible { outline: 2px solid var(--vvitu-primary); outline-offset: 1px; }
+    }
+}
+.ann-when-box {
+    display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px;
+    background: var(--vvitu-bg-section); border: 1px solid var(--vvitu-border);
+}
+.ann-when-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.ann-when-pick {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--vvitu-border); background: var(--vvitu-white);
+    font: inherit; font-size: 12px; font-weight: 600; color: var(--vvitu-body); cursor: pointer;
+    &:hover { border-color: var(--vvitu-primary); color: var(--vvitu-primary); }
+    &.is-active { border-color: var(--vvitu-primary); color: var(--vvitu-primary); background: var(--vvitu-bg-coral-tint); }
+}
+.ann-when-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; }
+.ann-when-input {
+    display: flex; flex-direction: column; gap: 4px; margin: 0;
+    span { font-size: 11px; font-weight: 700; color: var(--vvitu-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    input {
+        width: 100%; padding: 9px 11px; border: 1px solid var(--vvitu-border); border-radius: var(--vvitu-radius);
+        font-family: var(--vvitu-font-primary); font-size: 13.5px; color: var(--vvitu-heading); background: var(--vvitu-white);
+        &:focus { outline: none; border-color: var(--vvitu-primary); box-shadow: 0 0 0 3px var(--vvitu-danger-tint); }
+    }
+}
+.ann-when-summary {
+    margin: 0; font-size: 12.5px; color: var(--vvitu-info-strong);
+    strong { color: var(--vvitu-heading); }
+}
+.ann-when-end-toggle { margin: 0; font-size: 12.5px; }
+
+// ── Preview ──
+.ann-form-footer .ann-preview-btn, .ann-history-tools .ann-preview-btn { display: inline-flex; align-items: center; gap: 6px; }
+.ann-preview-strip {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 4100;
+    display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+    padding: 9px 16px; font-family: var(--vvitu-font-primary); font-size: 13px; color: var(--vvitu-white);
+    background: var(--vvitu-info-strong);
+    strong { padding: 2px 9px; border-radius: 999px; background: var(--vvitu-ann-glass-strong); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+    button {
+        padding: 4px 12px; border-radius: 999px; border: 1px solid var(--vvitu-ann-glass-border); background: transparent;
+        font: inherit; font-size: 12px; font-weight: 700; color: var(--vvitu-white); cursor: pointer;
+        &:hover { background: var(--vvitu-ann-glass-strong); }
+    }
+}
+
+// ── The list, grouped ──
+.ann-history-tools {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
+    > span { font-size: 13px; font-weight: 600; color: var(--vvitu-body-alt); }
+}
+.ann-history-group {
+    display: flex; flex-direction: column; gap: 10px; margin-top: 14px;
+    h4 {
+        margin: 0; font-size: 13px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--vvitu-heading);
+        small { margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; color: var(--vvitu-muted); background: var(--vvitu-bg-section-alt); }
+    }
+}
+.ann-history-hint { margin: -4px 0 0; font-size: 12px; color: var(--vvitu-muted); }
+.ann-history-card.is-scheduled { border-style: dashed; border-color: var(--vvitu-info); }
+.ann-history-card.is-off, .ann-history-card.is-ended { opacity: 0.85; }
+.ann-history-order {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; flex-shrink: 0;
+    span { font-size: 12px; font-weight: 800; color: var(--vvitu-heading); font-variant-numeric: tabular-nums; }
+    .evm-icon-btn { width: 26px; height: 26px; }
+}
+.ann-history-when {
+    display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding: 12px; border-radius: 12px;
+    background: var(--vvitu-bg-warm-offwhite); border: 1px solid var(--vvitu-border-coral);
+}
+.ann-history-when-foot { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 640px) {
+    .ann-when-row { grid-template-columns: minmax(0, 1fr); }
+    .ann-history-when-foot .dash-btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ann-status-pill.is-live i { animation: none; }
+}

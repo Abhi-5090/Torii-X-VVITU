@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
-import sharp from 'sharp';
 import { getAnnouncementsCollection } from '../../../../lib/mongodb';
 import { isAuthenticated } from '../../../../lib/dashboard-auth';
 import { PASSOUT_YEAR_PROGRAM_MAP } from '../../../../lib/registration-schema';
+import { parseWhen, CAROUSEL_SORT } from '../../../../lib/announcement-schedule';
+import { processPoster, placeAt, MAX_UPLOAD_BYTES } from '../../../../lib/announcements-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8MB raw upload cap
 const VALID_TIERS = Object.keys(PASSOUT_YEAR_PROGRAM_MAP).map((y) => `${y} Passouts`);
 
 /** Validate one uploaded poster. Returns an error string, or null when fine.
@@ -20,16 +20,6 @@ function validatePoster(file, { required, label }) {
     return null;
 }
 
-/** Recompress to keep documents small and consistent — long edge capped at
- *  1600px, JPEG q82. Poster-style announcements don't need more. */
-async function processPoster(file) {
-    const rawBuffer = Buffer.from(await file.arrayBuffer());
-    return sharp(rawBuffer)
-        .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-        .jpeg({ quality: 82 })
-        .toBuffer();
-}
-
 /** List every announcement (newest first) — admin history view. Image bytes are
  *  never included here; the list only needs a small thumbnail-ready flag. */
 export async function GET(request) {
@@ -40,7 +30,7 @@ export async function GET(request) {
         const collection = await getAnnouncementsCollection();
         const docs = await collection
             .find({}, { projection: { imageData: 0, mobileImageData: 0 } })
-            .sort({ createdAt: -1 })
+            .sort(CAROUSEL_SORT)
             .toArray();
         // `hasMobile` is derived server-side so the history list never has to
         // guess from a field it deliberately doesn't download.
@@ -51,11 +41,14 @@ export async function GET(request) {
     }
 }
 
-/** Create a new announcement. The web/tablet poster + exclusiveFor tier are
- *  mandatory; a separate mobile poster (4:5) is optional and, when present, is
- *  what phones get served instead of the wider web artwork. Creating an
- *  announcement deactivates whatever was previously live — only one is ever
- *  shown to visitors at a time, but older ones stay as history. */
+/** Create an announcement. The main poster is required (any size or shape);
+ *  a separate phone poster is optional. Fields:
+ *    exclusiveFor  '' / 'everyone' → for everyone (no ribbon), or a batch label
+ *                  ("2029 Passouts") shown as a ribbon — it never limits who sees it
+ *    startsAt      ISO time to go live (empty → now); must be in the future
+ *    endsAt        ISO time to come down by itself (optional, after startsAt)
+ *    position      where it sits in the carousel (0 = first; default first)
+ *  Several announcements can be live at once; they turn in a carousel. */
 export async function POST(request) {
     if (!isAuthenticated(request)) {
         return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
@@ -82,21 +75,30 @@ export async function POST(request) {
     const mobileError = validatePoster(mobileFile, { required: false, label: 'mobile' });
     if (mobileError) errors.mobileImage = mobileError;
 
-    if (!exclusiveFor) {
-        errors.exclusiveFor = 'Please select which passout-year batch this announcement is for.';
-    } else if (!VALID_TIERS.includes(exclusiveFor)) {
-        errors.exclusiveFor = 'Please select a valid passout-year batch.';
+    // Empty or "everyone": shown to everyone with no ribbon (the default).
+    const everyone = !exclusiveFor || exclusiveFor.toLowerCase() === 'everyone';
+    if (!everyone && !VALID_TIERS.includes(exclusiveFor)) {
+        errors.exclusiveFor = 'Please choose Everyone or a valid passout-year batch.';
     }
+
+    const now = new Date();
+    const start = parseWhen(form.get('startsAt'));
+    const end = parseWhen(form.get('endsAt'));
+    if (start.error) errors.startsAt = start.error;
+    else if (start.date && start.date <= new Date(now.getTime() - 60 * 1000)) errors.startsAt = 'That time has already passed — pick a time in the future, or publish now.';
+    if (end.error) errors.endsAt = end.error;
+    else if (end.date && end.date <= (start.date || now)) errors.endsAt = 'The end time must be after it goes live.';
+    const position = Number.parseInt(String(form.get('position') ?? '0'), 10);
     if (Object.keys(errors).length > 0) {
         return NextResponse.json({ success: false, message: 'Please correct the highlighted fields.', errors }, { status: 422 });
     }
 
     const hasMobileUpload = mobileFile && typeof mobileFile !== 'string' && mobileFile.size > 0;
 
-    let imageBuffer, mobileBuffer = null;
+    let poster, mobile = null;
     try {
-        imageBuffer = await processPoster(file);
-        if (hasMobileUpload) mobileBuffer = await processPoster(mobileFile);
+        poster = await processPoster(file);
+        if (hasMobileUpload) mobile = await processPoster(mobileFile);
     } catch (error) {
         console.error('[dashboard/announcements] image processing failed:', error);
         return NextResponse.json({ success: false, message: 'Could not process that image. Please try a different file.' }, { status: 400 });
@@ -114,27 +116,36 @@ export async function POST(request) {
         // Several announcements can be live at once (2026-12-28): the home page
         // shows every live one, turning in a carousel. Publishing no longer
         // takes the others down — deactivate one from History to retire it.
-        const now = new Date();
         const doc = {
-            exclusiveFor,
+            exclusiveFor: everyone ? null : exclusiveFor,
             title: title || null,
             note: note || null,
-            imageData: imageBuffer,
+            imageData: poster.buffer,
             imageContentType: 'image/jpeg',
-            mobileImageData: mobileBuffer,
-            mobileImageContentType: mobileBuffer ? 'image/jpeg' : null,
-            hasMobile: Boolean(mobileBuffer),
+            width: poster.width,
+            height: poster.height,
+            mobileImageData: mobile?.buffer || null,
+            mobileImageContentType: mobile ? 'image/jpeg' : null,
+            mobileWidth: mobile?.width || null,
+            mobileHeight: mobile?.height || null,
+            hasMobile: Boolean(mobile),
             // With no mobile poster there is nothing to switch on, so the flag
             // stays false and phones fall back to the web/tablet artwork.
-            mobileEnabled: Boolean(mobileBuffer) && mobileEnabled,
+            mobileEnabled: Boolean(mobile) && mobileEnabled,
             isActive: true,
+            startsAt: start.date || null,
+            endsAt: end.date || null,
+            position: 0,
             createdAt: now,
             updatedAt: now
         };
         const result = await collection.insertOne(doc);
+        await placeAt(result.insertedId, Number.isInteger(position) ? position : 0, now);
+        const scheduled = Boolean(start.date && start.date > now);
         return NextResponse.json({
             success: true,
-            message: 'Announcement published.',
+            message: scheduled ? 'Announcement scheduled.' : 'Announcement published.',
+            scheduled,
             id: String(result.insertedId)
         }, { status: 201 });
     } catch (error) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../lib/dashboard-auth';
 import { getRegistrationsCollection, getAnnouncementsCollection, getSelectionProcessesCollection, getProcessRegistrationsCollection } from '../../../../lib/mongodb';
 import { registrationState } from '../../../../lib/process-form-schema';
+import { liveFilter, CAROUSEL_SORT } from '../../../../lib/announcement-schedule';
 import { startOfISTDay } from '../../../../lib/analytics-range';
 import { REGISTRATION_PROGRAMS, ROSTER_ELIGIBILITY, buildIntakeView } from '../../../../lib/registration-schema';
 import { getIntakeStatusMap } from '../../../../lib/catalog-store';
@@ -68,17 +69,16 @@ export async function GET(request) {
 
     const announcements = (async () => {
         const collection = await getAnnouncementsCollection();
-        const [live, total, liveCount] = await Promise.all([
-            collection.findOne(
-                { isActive: true },
-                { projection: { _id: 1, title: 1, exclusiveFor: 1, createdAt: 1 }, sort: { createdAt: -1 } }
-            ),
+        const [live, total, liveCount, scheduledCount] = await Promise.all([
+            collection.findOne(liveFilter(now), { projection: { _id: 1, title: 1, exclusiveFor: 1, createdAt: 1 }, sort: CAROUSEL_SORT }),
             collection.countDocuments({}),
-            collection.countDocuments({ isActive: true })
+            collection.countDocuments(liveFilter(now)),
+            collection.countDocuments({ isActive: true, startsAt: { $gt: now } })
         ]);
         return {
             total,
             liveCount,
+            scheduledCount,
             live: live ? { id: String(live._id), title: live.title || null, exclusiveFor: live.exclusiveFor || null, createdAt: live.createdAt } : null
         };
     })();

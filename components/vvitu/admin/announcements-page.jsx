@@ -29,7 +29,7 @@ export default function AnnouncementsPage() {
                     <div className="cp-topbar__titles">
                         <h1 className="cp-topbar__title">Announcements</h1>
                         <p className="cp-topbar__sub">
-                            The pop-up every visitor sees on the home page · one live at a time, older ones kept as history
+                            The pop-up every visitor sees on the home page · several live ones turn in a carousel · publish now or schedule for later
                         </p>
                     </div>
                 </div>

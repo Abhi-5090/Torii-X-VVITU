@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { ObjectId } from 'mongodb';
-import sharp from 'sharp';
 import { getAnnouncementsCollection } from '../../../../../lib/mongodb';
 import { isAuthenticated } from '../../../../../lib/dashboard-auth';
+import { parseWhen, annStatus } from '../../../../../lib/announcement-schedule';
+import { processPoster, placeAt, MAX_UPLOAD_BYTES } from '../../../../../lib/announcements-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 function parseId(raw) {
     try { return new ObjectId(raw); } catch { return null; }
@@ -34,12 +33,9 @@ async function handleMobileUpload(request, collection, id) {
         return NextResponse.json({ success: false, message: 'The mobile poster must be an image file (JPG, PNG or WEBP).' }, { status: 422 });
     }
 
-    let buffer;
+    let poster;
     try {
-        buffer = await sharp(Buffer.from(await file.arrayBuffer()))
-            .resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true })
-            .jpeg({ quality: 82 })
-            .toBuffer();
+        poster = await processPoster(file);
     } catch (error) {
         console.error('[dashboard/announcements/:id] mobile image processing failed:', error);
         return NextResponse.json({ success: false, message: 'Could not process that image. Please try a different file.' }, { status: 400 });
@@ -47,8 +43,10 @@ async function handleMobileUpload(request, collection, id) {
 
     await collection.updateOne({ _id: id }, {
         $set: {
-            mobileImageData: buffer,
+            mobileImageData: poster.buffer,
             mobileImageContentType: 'image/jpeg',
+            mobileWidth: poster.width,
+            mobileHeight: poster.height,
             hasMobile: true,
             mobileEnabled: true,
             // Bumping this busts the immutable image cache, which is keyed on
@@ -61,7 +59,10 @@ async function handleMobileUpload(request, collection, id) {
 }
 
 /** Update one announcement. Supported JSON actions:
- *   - activate / deactivate ...... whether visitors see this announcement at all
+ *   - activate / deactivate ...... the on/off switch (Reactivate / Take down).
+ *     Reactivating an ended one clears its end time, so it comes straight back.
+ *   - publish-now ................ a scheduled one goes live right away
+ *   - schedule ................... { startsAt, endsAt } — reschedule (ISO, IST)
  *   - enable-mobile / disable-mobile ... whether phones get the dedicated
  *     mobile poster, or fall back to the web/tablet one
  *   - remove-mobile .............. drop the mobile poster entirely
@@ -82,7 +83,7 @@ export async function PATCH(request, { params }) {
     }
 
     try {
-        const existing = await collection.findOne({ _id: id }, { projection: { _id: 1, hasMobile: 1 } });
+        const existing = await collection.findOne({ _id: id }, { projection: { _id: 1, hasMobile: 1, isActive: 1, startsAt: 1, endsAt: 1 } });
         if (!existing) return NextResponse.json({ success: false, message: 'Announcement not found.' }, { status: 404 });
 
         if ((request.headers.get('content-type') || '').includes('multipart/form-data')) {
@@ -117,9 +118,34 @@ export async function PATCH(request, { params }) {
                     }
                 });
                 break;
-            default:
-                // Goes live alongside any others (the home page turns through them all).
-                await collection.updateOne({ _id: id }, { $set: { isActive: true, updatedAt: now } });
+            case 'publish-now':
+                await collection.updateOne({ _id: id }, { $set: { isActive: true, startsAt: now, updatedAt: now } });
+                break;
+            case 'schedule': {
+                const start = parseWhen(body.startsAt);
+                const end = parseWhen(body.endsAt);
+                const errors = {};
+                if (start.error) errors.startsAt = start.error;
+                else if (start.date && start.date <= new Date(now.getTime() - 60 * 1000)) errors.startsAt = 'That time has already passed — pick a time in the future.';
+                if (end.error) errors.endsAt = end.error;
+                else if (end.date && end.date <= (start.date || existing.startsAt || now)) errors.endsAt = 'The end time must be after it goes live.';
+                if (Object.keys(errors).length) {
+                    return NextResponse.json({ success: false, message: 'Please correct the schedule.', errors }, { status: 422 });
+                }
+                // An empty start keeps the one it has (or "now" for one already live).
+                const set = { isActive: true, endsAt: end.date || null, updatedAt: now };
+                if (start.date) set.startsAt = start.date;
+                await collection.updateOne({ _id: id }, { $set: set });
+                break;
+            }
+            default: {
+                // Reactivate: back alongside the others (the home page turns through
+                // them all). One that had ended comes back with no end time.
+                const set = { isActive: true, updatedAt: now };
+                if (annStatus({ ...existing, isActive: true }, now) === 'ended') set.endsAt = null;
+                await collection.updateOne({ _id: id }, { $set: set });
+                await placeAt(id, 0, now);
+            }
         }
         return NextResponse.json({ success: true });
     } catch (error) {

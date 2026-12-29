@@ -671,7 +671,8 @@
   cursor: pointer; overflow: hidden;
   transition: border-color 0.2s ease, background 0.2s ease;
 
-  &.is-web { max-width: 232px; aspect-ratio: 2 / 3; }
+  // 3:4 — the carousel card's shape; any other poster shows whole inside it.
+  &.is-web { max-width: 252px; aspect-ratio: 3 / 4; }
   &.is-mobile { max-width: 272px; aspect-ratio: 4 / 5; }
 
   &:hover { border-color: var(--vvitu-primary); }

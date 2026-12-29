@@ -23,8 +23,10 @@ import { motion, AnimatePresence, useReducedMotion, useAnimationControls } from 
 // card, a slowly turning glow around the front face, and a little "breath"
 // (the card dips back and comes forward) on every turn.
 //
-// Posters are shown whole ("contain") over a blurred copy of themselves, so a
-// poster of any shape fills the face without being cropped. Phones get the
+// Any poster size or shape works. One announcement gets a card cut to its own
+// shape (its width / height come from the server); with several, every face
+// is the 3:4 portrait frame most posters use, and a poster of another shape is
+// shown whole ("contain") over a blurred copy of itself — never cropped. Phones get the
 // 4:5 mobile poster when the admin uploaded one (<picture><source media>), so
 // the right artwork is chosen before first paint.
 //
@@ -66,12 +68,6 @@ function Face({ a, front }) {
                         <path d="M22 10 12 5 2 10l10 5 10-5Z" /><path d="M6 12v5c0 1 2.5 2.5 6 2.5s6-1.5 6-2.5v-5" />
                     </svg>
                     Exclusive for <strong>{a.exclusiveFor}</strong>
-                </span>
-            )}
-            {(a.title || a.note) && (
-                <span className="vvitu-annx-caption">
-                    {a.title && <strong>{a.title}</strong>}
-                    {a.note && <span>{a.note}</span>}
                 </span>
             )}
         </article>
@@ -169,7 +165,11 @@ const AnnouncementModal = ({ isOpen, onClose, onJoinCommunity, announcements = [
                     aria-modal="true"
                     aria-roledescription={multi ? 'carousel' : undefined}
                     aria-label={label}
-                    style={{ '--annx-faces': n }}
+                    style={{
+                        '--annx-faces': n,
+                        // One poster: the card takes its exact shape (phone poster on phones).
+                        ...(n === 1 && list[0].ratio ? { '--annx-r': list[0].ratio, '--annx-r-m': list[0].mobileImage ? (list[0].mobileRatio || list[0].ratio) : list[0].ratio } : {}),
+                    }}
                     onClick={onClose}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -236,6 +236,27 @@ const AnnouncementModal = ({ isOpen, onClose, onJoinCommunity, announcements = [
                                     <button type="button" className="vvitu-annx-nav is-next" onClick={() => step(1)} aria-label="Next announcement"><Arrow dir="right" /></button>
                                 </>
                             )}
+                        </div>
+
+                        {/* The front one's title and note — UNDER the card, never on the
+                            poster, which carries its own text (a strip along the bottom of
+                            a poster would otherwise be covered). */}
+                        <div className="vvitu-annx-caption-slot" aria-live="polite">
+                            <AnimatePresence mode="wait" initial={false}>
+                                {(list[front].title || list[front].note) && (
+                                    <motion.div
+                                        key={list[front].id || front}
+                                        className="vvitu-annx-caption"
+                                        initial={{ opacity: 0, y: 8 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -6 }}
+                                        transition={{ duration: 0.3 }}
+                                    >
+                                        {list[front].title && <strong>{list[front].title}</strong>}
+                                        {list[front].note && <span>{list[front].note}</span>}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
                         </div>
 
                         {/* One dot per announcement; the live one fills over the 3 seconds. */}
