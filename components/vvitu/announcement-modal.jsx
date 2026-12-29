@@ -26,7 +26,8 @@ import { motion, AnimatePresence, useReducedMotion, useAnimationControls } from 
 // Any poster size or shape works. One announcement gets a card cut to its own
 // shape (its width / height come from the server); with several, every face
 // is the 3:4 portrait frame most posters use, and a poster of another shape is
-// shown whole ("contain") over a blurred copy of itself — never cropped. Phones get the
+// shown whole in a frame of its own shape, centred on the face — never cropped,
+// and with nothing coloured round it while it turns. Phones get the
 // 4:5 mobile poster when the admin uploaded one (<picture><source media>), so
 // the right artwork is chosen before first paint.
 //
@@ -52,25 +53,44 @@ const WhatsApp = () => (
     </svg>
 );
 
-/** One announcement on one face of the card / prism. */
+/**
+ * One announcement on one face of the card / prism.
+ *
+ * The face is only a transparent slot; the poster's own FRAME sits in the
+ * middle of it, cut to the poster's shape (its ratio from the server, the
+ * phone poster's on phones). So when the card flips or the prism turns, all
+ * that moves is the poster, its shadow and its glow — never a coloured
+ * rectangle round it. The glow and the "turned away" shade belong to the frame
+ * for the same reason: they turn and breathe with the poster.
+ */
 function Face({ a, front }) {
+    const shaped = !!a.ratio;
+    const frameStyle = shaped
+        ? { '--annx-cr': a.ratio, '--annx-cr-m': a.mobileImage ? (a.mobileRatio || a.ratio) : a.ratio }
+        : undefined;
     return (
-        <article className="vvitu-annx-card" aria-hidden={front ? undefined : 'true'}>
-            {/* The same poster, blurred, fills the face behind the real one. */}
-            <span className="vvitu-annx-backdrop" style={{ backgroundImage: `url("${a.image}")` }} aria-hidden="true" />
-            <picture className="vvitu-annx-poster">
-                {a.mobileImage && <source media={MOBILE_POSTER_QUERY} srcSet={a.mobileImage} />}
-                <img src={a.image} alt={a.title || (a.exclusiveFor ? `Announcement for ${a.exclusiveFor}` : 'Announcement')} draggable="false" />
-            </picture>
-            {a.exclusiveFor && (
-                <span className="vvitu-annx-ribbon">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M22 10 12 5 2 10l10 5 10-5Z" /><path d="M6 12v5c0 1 2.5 2.5 6 2.5s6-1.5 6-2.5v-5" />
-                    </svg>
-                    Exclusive for <strong>{a.exclusiveFor}</strong>
-                </span>
-            )}
-        </article>
+        <div className="vvitu-annx-frame" style={frameStyle}>
+            {/* A glow that slowly turns round the poster — on the front face only. */}
+            <span className="vvitu-annx-glow" aria-hidden="true" />
+            <article className={`vvitu-annx-card${shaped ? '' : ' has-backdrop'}`} aria-hidden={front ? undefined : 'true'}>
+                {/* Only an announcement saved before posters carried their size has
+                    no shape: it keeps the 3:4 frame, the poster shown whole over a
+                    blurred copy of itself. */}
+                {!shaped && <span className="vvitu-annx-backdrop" style={{ backgroundImage: `url("${a.image}")` }} aria-hidden="true" />}
+                <picture className="vvitu-annx-poster">
+                    {a.mobileImage && <source media={MOBILE_POSTER_QUERY} srcSet={a.mobileImage} />}
+                    <img src={a.image} alt={a.title || (a.exclusiveFor ? `Announcement for ${a.exclusiveFor}` : 'Announcement')} draggable="false" />
+                </picture>
+                {a.exclusiveFor && (
+                    <span className="vvitu-annx-ribbon">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M22 10 12 5 2 10l10 5 10-5Z" /><path d="M6 12v5c0 1 2.5 2.5 6 2.5s6-1.5 6-2.5v-5" />
+                        </svg>
+                        Exclusive for <strong>{a.exclusiveFor}</strong>
+                    </span>
+                )}
+            </article>
+        </div>
     );
 }
 
@@ -203,8 +223,6 @@ const AnnouncementModal = ({ isOpen, onClose, onJoinCommunity, announcements = [
                             onPointerDown={onPointerDown}
                             onPointerUp={onPointerUp}
                         >
-                            {/* A glow that slowly turns round the front face. */}
-                            <span className="vvitu-annx-halo" aria-hidden="true" />
                             {/* Only a mouse resting on the CARD holds it — not on the arrows
                                 (they are siblings, so moving onto one releases it), and not
                                 a tap on a phone, which fires "enter" with no "leave". */}

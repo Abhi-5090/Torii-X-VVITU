@@ -1070,10 +1070,11 @@
     }
 }
 
-// The funnel: six tiles, the selected one coral.
+// The funnel: one tile per round (six for AI Ready Engineers, however many
+// stages a process has), the selected one coral.
 .sr-rounds {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
     margin-bottom: 18px;
 
@@ -5291,4 +5292,176 @@ th.is-sorted { color: var(--vvitu-primary); }
 }
 @media (prefers-reduced-motion: reduce) {
     .ann-status-pill.is-live i { animation: none; }
+}
+
+
+// ── Selection Results: what the results are for ─────────────────────────────
+// Cards for every selection process (and the AI Ready Engineers roster years);
+// the picked one coral, like the round tiles below it.
+.sr-picker {
+    .sr-card__head {
+        margin-bottom: 14px;
+    }
+}
+
+.sr-picker__group {
+    margin: 16px 0 8px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--vvitu-muted);
+}
+
+.sr-picks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+
+    @media (max-width: $sh-xs) {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+}
+
+.sr-picks .sr-pick {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1.5px solid var(--vvitu-border);
+    background: var(--vvitu-white);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+
+    &:hover:not(:disabled) {
+        border-color: var(--vvitu-primary);
+        transform: translateY(-1px);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--vvitu-primary);
+        outline-offset: 2px;
+    }
+
+    &.is-active {
+        border-color: var(--vvitu-primary);
+        background: var(--vvitu-bg-coral-tint);
+        box-shadow: var(--vvitu-shadow-coral-glow);
+    }
+
+    &.is-off {
+        cursor: not-allowed;
+        opacity: 0.6;
+        background: var(--vvitu-bg-section-alt);
+    }
+
+    &:disabled:not(.is-off) {
+        cursor: progress;
+    }
+}
+
+.sr-pick .sr-pick__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--vvitu-muted);
+
+    i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    &.is-open {
+        color: var(--vvitu-success-strong);
+        i {
+            background: var(--vvitu-success);
+            box-shadow: 0 0 0 3px var(--vvitu-success-tint);
+        }
+    }
+    &.is-hold {
+        color: var(--vvitu-warning-strong);
+        i { background: var(--vvitu-warning); }
+    }
+    &.is-roster {
+        color: var(--vvitu-secondary);
+    }
+}
+
+.sr-pick .sr-pick__name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--vvitu-font-heading);
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--vvitu-heading);
+}
+
+.sr-pick .sr-pick__meta {
+    font-size: 12px;
+    color: var(--vvitu-body);
+}
+
+.sr-pick .sr-pick__sub {
+    font-size: 11px;
+    color: var(--vvitu-muted);
+}
+
+.sr-pick.is-active .sr-pick__name {
+    color: var(--vvitu-primary-hover);
+}
+
+// A process's own choice of the stage scored with stars.
+.sr-card .sr-scored {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.sr-scored .sr-scored__label {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--vvitu-muted);
+}
+
+.sr-scored .sr-scored__select {
+    height: 34px;
+    max-width: 100%;
+    padding: 0 28px 0 10px;
+    border-radius: var(--vvitu-radius);
+    border: 1px solid var(--vvitu-border);
+    background: var(--vvitu-white);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--vvitu-primary);
+        outline-offset: 2px;
+    }
+}
+
+.sr-card .sr-card__meta .sr-card__meta-note {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--vvitu-muted);
 }

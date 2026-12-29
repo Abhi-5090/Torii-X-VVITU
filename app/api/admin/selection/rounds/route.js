@@ -1,7 +1,19 @@
 import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../../lib/dashboard-auth';
-import { isValidYear, roundByKey, UPLOAD_MODES } from '../../../../../lib/selection-results';
-import { readRollInput, planRoundUpload, applyRoundUpload, publicPlan, roundStudents } from '../../../../../lib/selection-results-store';
+import { isValidScope, UPLOAD_MODES } from '../../../../../lib/selection-results';
+import { readRollInput, planRoundUpload, applyRoundUpload, publicPlan, roundStudents, scopeOf } from '../../../../../lib/selection-results-store';
+
+// The scope's own rounds decide which `round` is valid (a process's stages, or
+// the AI Ready Engineers rounds). null = the process is gone.
+async function roundOf(year, round) {
+    try {
+        const ctx = await scopeOf(year);
+        return { ctx, def: ctx.roundByKey(round) };
+    } catch (error) {
+        if (error.gone) return { ctx: null, def: null };
+        throw error;
+    }
+}
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -22,9 +34,11 @@ export async function GET(request) {
     }
     const year = request.nextUrl.searchParams.get('year') || '';
     const round = request.nextUrl.searchParams.get('round') || '';
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
-    if (!roundByKey(round)) return NextResponse.json({ success: false, message: 'Pick a round.' }, { status: 400 });
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
     try {
+        const { ctx, def } = await roundOf(year, round);
+        if (!ctx) return NextResponse.json({ success: false, message: 'That selection process no longer exists.' }, { status: 404 });
+        if (!def) return NextResponse.json({ success: false, message: 'Pick a round.' }, { status: 400 });
         const students = await roundStudents(year, round);
         return NextResponse.json({ success: true, year, round, students });
     } catch (error) {
@@ -72,8 +86,10 @@ export async function POST(request) {
     const rawFile = form.get('file');
     const file = rawFile && typeof rawFile.arrayBuffer === 'function' && rawFile.size ? rawFile : null;
 
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
-    if (!roundByKey(round)) return NextResponse.json({ success: false, message: 'Pick a round.' }, { status: 400 });
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
+    const { ctx, def } = await roundOf(year, round);
+    if (!ctx) return NextResponse.json({ success: false, message: 'That selection process no longer exists.' }, { status: 404 });
+    if (!def) return NextResponse.json({ success: false, message: 'Pick a round.' }, { status: 400 });
     if (!UPLOAD_MODES.includes(mode)) return NextResponse.json({ success: false, message: 'Unknown upload mode.' }, { status: 400 });
     if (!file && !text.trim()) {
         return NextResponse.json({ success: false, message: 'Attach a file or paste the roll numbers.' }, { status: 400 });
@@ -100,7 +116,7 @@ export async function POST(request) {
                 success: false,
                 message: input.column
                     ? `Found the "${input.column}" column, but no roll numbers under it.`
-                    : 'No roll numbers found. Each one should look like the roll numbers on the hostel roster.',
+                    : 'No roll numbers found. Each one should look like a VVITU roll number.',
                 ignored: input.ignored.slice(0, 20)
             },
             { status: 422 }
@@ -117,7 +133,9 @@ export async function POST(request) {
             return NextResponse.json(
                 {
                     success: false,
-                    message: `None of the ${plan.received} roll number(s) are on the ${year} hostel roster. Check the academic year and the file.`,
+                    message: ctx.kind === 'process'
+                        ? `None of the ${plan.received} roll number(s) registered for ${ctx.label}. Check that the right process is picked, and the file.`
+                        : `None of the ${plan.received} roll number(s) are on the ${year} hostel roster. Check the academic year and the file.`,
                     plan: publicPlan(plan),
                     parse
                 },

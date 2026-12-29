@@ -8,8 +8,7 @@ import { REGISTRATION_PROGRAMS, ROSTER_ELIGIBILITY, buildIntakeView } from '../.
 import { getIntakeStatusMap } from '../../../../lib/catalog-store';
 import { eligibleRoster } from '../../../../lib/registration-eligibility';
 import { listPrograms, programStats } from '../../../../lib/coding-profiles/program-store';
-import { listYears, yearSummary } from '../../../../lib/selection-results-store';
-import { SELECTION_ROUNDS } from '../../../../lib/selection-results';
+import { listScopes, yearSummary } from '../../../../lib/selection-results-store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -83,16 +82,25 @@ export async function GET(request) {
         };
     })();
 
-    // The newest academic year's selection: the furthest round with a list, and
-    // how far the interview panel has got.
+    // Selection Results: the process being worked on — the first one taking
+    // registrations that already has lists, else any with lists, else the newest
+    // roster year — its furthest round with a list, and how far scoring has got.
     const selection = (async () => {
-        const [year] = await listYears();
-        if (!year) return { year: null };
-        const summary = await yearSummary(year);
+        const scopes = (await listScopes()).filter((x) => x.selectable);
+        const withLists = scopes.filter((x) => x.kind === 'process' && x.onLists > 0);
+        const pick =
+            withLists.find((x) => x.state === 'open' || x.state === 'hold') ||
+            withLists[0] ||
+            scopes.find((x) => x.kind === 'roster') ||
+            scopes[0];
+        if (!pick) return { year: null, processes: 0 };
+        const summary = await yearSummary(pick.key);
         const reached = [...summary.rounds].reverse().find((r) => r.count > 0) || null;
         return {
-            year,
-            stage: reached ? { key: reached.key, label: SELECTION_ROUNDS.find((r) => r.key === reached.key).short, count: reached.count } : null,
+            year: pick.key,
+            label: pick.kind === 'roster' ? `AI Ready · ${pick.key}` : pick.label,
+            processes: scopes.filter((x) => x.kind === 'process').length,
+            stage: reached ? { key: reached.key, label: summary.roundDefs.find((r) => r.key === reached.key).short, count: reached.count } : null,
             interview: summary.interview
         };
     })();

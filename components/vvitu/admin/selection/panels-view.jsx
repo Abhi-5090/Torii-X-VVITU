@@ -177,7 +177,7 @@ export default function PanelsView({ year, unauthorized, version = 0, embedded =
 
             {data && totals.scheduled === 0 && totals.onList === 0 && (
                 <p className="sr-roster__empty">
-                    Nothing to show for {year} yet — upload the interview list for this round, then the timetable below.
+                    Nothing to show yet — upload the list for this round, then the timetable below.
                 </p>
             )}
 
@@ -738,8 +738,8 @@ function AllocationPreview({ preview }) {
                 {stat('new slots', plan.added, 'good')}
                 {stat('slots changed', plan.updated)}
                 {stat('slots cleared', plan.toClear.length, 'warn')}
-                {stat('not on the roster', plan.notFound.length, 'warn')}
-                {stat('on another year', plan.otherYear.length, 'warn')}
+                {stat(plan.kind === 'process' ? 'not registered' : 'not on the roster', plan.notFound.length, 'warn')}
+                {plan.kind !== 'process' && stat('on another year', plan.otherYear.length, 'warn')}
                 {stat('duplicate rows skipped', parse.duplicates)}
             </div>
             <p className="ip-pv__after">
@@ -793,7 +793,9 @@ function AllocationPreview({ preview }) {
 
             {plan.notFound.length > 0 && (
                 <details className="ip-pv__more">
-                    <summary>{num(plan.notFound.length)} roll number(s) not on the roster</summary>
+                    <summary>
+                        {num(plan.notFound.length)} roll number(s) {plan.kind === 'process' ? 'that did not register for this process' : 'not on the roster'}
+                    </summary>
                     <p>{plan.notFound.slice(0, 60).join(', ')}</p>
                 </details>
             )}

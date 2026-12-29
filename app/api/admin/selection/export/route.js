@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { isAuthenticated } from '../../../../../lib/dashboard-auth';
-import { isValidYear, roundByKey, SELECTION_ROUNDS, INTERVIEW_ROUND, MAX_STARS } from '../../../../../lib/selection-results';
-import { roundStudents, funnelStudents } from '../../../../../lib/selection-results-store';
+import { isValidScope, MAX_STARS } from '../../../../../lib/selection-results';
+import { roundStudents, funnelStudents, scopeOf } from '../../../../../lib/selection-results-store';
 import { panelOverview } from '../../../../../lib/interview-panels-store';
 import { formatDate, formatSlot } from '../../../../../lib/interview-panels';
 
@@ -34,8 +34,17 @@ const branchCell = (b) => String(b || '').replace(/&/g, '');
  * header (row 3), striped data rows, frozen header and an autofilter — the same
  * shape as the registrations export so the two read as one family.
  */
+// Excel refuses some characters in a sheet name, and two sheets with the same
+// name — a process's stages are named by the admin, so both can happen.
+function sheetName(wb, raw) {
+    const base = String(raw || 'Sheet').replace(/[\\/?*:[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Sheet';
+    let name = base;
+    for (let n = 2; wb.getWorksheet(name); n++) name = `${base.slice(0, 31 - String(n).length - 1)} ${n}`;
+    return name;
+}
+
 function addSheet(wb, name, { title, meta, columns, rows }) {
-    const ws = wb.addWorksheet(name.slice(0, 31), { views: [{ state: 'frozen', ySplit: 3 }] });
+    const ws = wb.addWorksheet(sheetName(wb, name), { views: [{ state: 'frozen', ySplit: 3 }] });
 
     ws.mergeCells(1, 1, 1, columns.length);
     const t = ws.getCell(1, 1);
@@ -112,12 +121,12 @@ const scoreCells = (score) =>
 
 const identityCells = (s, i) => ({ sno: i + 1, rollNo: s.rollNo || '', name: s.name || '', branch: branchCell(s.branch), gender: s.gender || '' });
 
-function roundSheet(wb, year, round, students, generated) {
-    const isInterview = round.key === INTERVIEW_ROUND;
+function roundSheet(wb, ctx, round, students, generated) {
+    const isInterview = round.key === ctx.interviewRound;
     const columns = [...IDENTITY, ...(isInterview ? SCORE_COLUMNS : []), { header: 'Added to List (IST)', key: 'addedAt', width: 20 }];
     const scored = isInterview ? students.filter((s) => s.score).length : 0;
     addSheet(wb, round.short, {
-        title: `AI Ready Engineers ${year} — ${round.label}`,
+        title: `${titleOf(ctx)} — ${round.label}`,
         meta: [
             `${students.length} student(s)`,
             isInterview ? `${scored} scored` : null,
@@ -159,11 +168,11 @@ const slotCells = (a) => ({
  * `students` is the chronological roster from panelOverview — one row per
  * student who is on the interview list or holds a slot.
  */
-function addPanelSheets(wb, year, overview, generated) {
+function addPanelSheets(wb, ctx, overview, generated) {
     const { totals, panels, students } = overview;
 
     addSheet(wb, 'Panels', {
-        title: `AI Ready Engineers ${year} — Interview panels`,
+        title: `${titleOf(ctx)} — Interview panels`,
         meta: [
             `${totals.scheduled} scheduled`,
             `${totals.completed} completed`,
@@ -202,7 +211,7 @@ function addPanelSheets(wb, year, overview, generated) {
 
     const scheduled = students.filter((s) => s.allocation);
     addSheet(wb, 'Schedule', {
-        title: `AI Ready Engineers ${year} — Interview schedule`,
+        title: `${titleOf(ctx)} — Interview schedule`,
         meta: [`${scheduled.length} scheduled student(s)`, 'In slot order', `Generated ${generated} IST`].join('   •   '),
         columns: [...IDENTITY, ...SLOT_COLUMNS, ...SCORE_COLUMNS],
         rows: scheduled.map((s, i) => ({ ...identityCells(s, i), ...slotCells(s.allocation), ...scoreCells(s.score) }))
@@ -213,7 +222,7 @@ function addPanelSheets(wb, year, overview, generated) {
     // out would make the chase list quietly incomplete.
     const pending = students.filter((s) => !s.score && (s.allocation || s.onList));
     addSheet(wb, 'Pending', {
-        title: `AI Ready Engineers ${year} — Pending interviews`,
+        title: `${titleOf(ctx)} — Pending interviews`,
         meta: [`${pending.length} still to score`, `${totals.unscheduled} of them have no slot yet`, `Generated ${generated} IST`].join(
             '   •   '
         ),
@@ -226,8 +235,12 @@ function addPanelSheets(wb, year, overview, generated) {
     });
 }
 
+// "AI Ready Engineers 2026-27" for the hostel roster, the process's name otherwise.
+const titleOf = (ctx) => (ctx.kind === 'roster' ? `AI Ready Engineers ${ctx.scope}` : ctx.label);
+
 /**
- * GET ?year=&round= — the selection results as a workbook.
+ * GET ?year=&round= — the selection results as a workbook (`year` is the scope:
+ * an academic year, or p-<processId>).
  *
  *   round=<key>   that round's list only (what is open under the round tile).
  *   view=panels   the three panel sheets only — Panels, Schedule, Pending.
@@ -245,8 +258,16 @@ export async function GET(request) {
     }
     const year = request.nextUrl.searchParams.get('year') || '';
     const roundKey = request.nextUrl.searchParams.get('round') || '';
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
-    const round = roundKey ? roundByKey(roundKey) : null;
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
+    let ctx;
+    try {
+        ctx = await scopeOf(year);
+    } catch (error) {
+        if (error.gone) return NextResponse.json({ success: false, message: error.message }, { status: 404 });
+        throw error;
+    }
+    const ROUNDS = ctx.rounds;
+    const round = roundKey ? ctx.roundByKey(roundKey) : null;
     if (roundKey && !round) return NextResponse.json({ success: false, message: 'Unknown round.' }, { status: 400 });
     const view = request.nextUrl.searchParams.get('view') || '';
     if (view && view !== 'panels') return NextResponse.json({ success: false, message: 'Unknown view.' }, { status: 400 });
@@ -259,48 +280,49 @@ export async function GET(request) {
 
     try {
         if (view === 'panels') {
-            addPanelSheets(wb, year, await panelOverview(year), generated);
+            addPanelSheets(wb, ctx, await panelOverview(year), generated);
         } else if (round) {
-            roundSheet(wb, year, round, await roundStudents(year, round.key), generated);
+            roundSheet(wb, ctx, round, await roundStudents(year, round.key), generated);
         } else {
             const [funnel, lists] = await Promise.all([
                 funnelStudents(year),
-                Promise.all(SELECTION_ROUNDS.map((r) => roundStudents(year, r.key)))
+                Promise.all(ROUNDS.map((r) => roundStudents(year, r.key)))
             ]);
 
             // "Furthest stage" is the LAST list a student is on, in round order —
             // the column people actually sort by. It is a reading of the lists, not
             // a verdict: absence from a later list may just mean it isn't uploaded.
             const furthest = (s) => {
-                for (let i = SELECTION_ROUNDS.length - 1; i >= 0; i--) {
-                    if (s.rounds[SELECTION_ROUNDS[i].key]) return SELECTION_ROUNDS[i].short;
+                for (let i = ROUNDS.length - 1; i >= 0; i--) {
+                    if (s.rounds[ROUNDS[i].key]) return ROUNDS[i].short;
                 }
                 return '';
             };
 
             addSheet(wb, 'Funnel', {
-                title: `AI Ready Engineers ${year} — Selection Funnel`,
+                title: `${titleOf(ctx)} — Selection Funnel`,
                 meta: [
                     `${funnel.length} student(s) on at least one list`,
-                    ...SELECTION_ROUNDS.map((r, i) => `${r.short}: ${lists[i].length}`),
+                    ...ROUNDS.map((r, i) => `${r.short}: ${lists[i].length}`),
                     `Generated ${generated} IST`
                 ].join('   •   '),
                 columns: [
                     ...IDENTITY,
-                    ...SELECTION_ROUNDS.map((r) => ({ header: r.short, key: `r_${r.key}`, width: 11, center: true })),
+                    ...ROUNDS.map((r) => ({ header: r.short, key: `r_${r.key}`, width: 11, center: true })),
                     { header: 'Furthest Stage', key: 'furthest', width: 15 },
                     ...SCORE_COLUMNS
                 ],
                 rows: funnel.map((s, i) => ({
                     ...identityCells(s, i),
-                    ...Object.fromEntries(SELECTION_ROUNDS.map((r) => [`r_${r.key}`, s.rounds[r.key] ? 'Yes' : ''])),
+                    ...Object.fromEntries(ROUNDS.map((r) => [`r_${r.key}`, s.rounds[r.key] ? 'Yes' : ''])),
                     furthest: furthest(s),
                     ...scoreCells(s.score)
                 }))
             });
 
-            SELECTION_ROUNDS.forEach((r, i) => roundSheet(wb, year, r, lists[i], generated));
-            addPanelSheets(wb, year, await panelOverview(year), generated);
+            ROUNDS.forEach((r, i) => roundSheet(wb, ctx, r, lists[i], generated));
+            // The panel sheets only mean something where a stage is scored.
+            if (ctx.interviewRound) addPanelSheets(wb, ctx, await panelOverview(year), generated);
         }
     } catch (error) {
         console.error('[admin/selection/export] failed:', error);
@@ -308,8 +330,9 @@ export async function GET(request) {
     }
 
     const buffer = await wb.xlsx.writeBuffer();
-    const scope = view === 'panels' ? 'panels' : round ? round.key : 'all-rounds';
-    const filename = `VVITU_AI_Ready_Results_${year}_${scope}_${generated.replace(/[ :]/g, '-')}.xlsx`;
+    const part = view === 'panels' ? 'panels' : round ? round.key : 'all-rounds';
+    const who = ctx.kind === 'roster' ? `AI_Ready_Results_${year}` : `${ctx.label.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'Process'}_Results`;
+    const filename = `VVITU_${who}_${part}_${generated.replace(/[ :]/g, '-')}.xlsx`;
     return new NextResponse(buffer, {
         status: 200,
         headers: {

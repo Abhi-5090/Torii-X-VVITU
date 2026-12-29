@@ -1,5 +1,6 @@
 import { isAuthenticated } from '../../../../../../lib/dashboard-auth';
-import { getSelectionProcessesCollection, getProcessRegistrationsCollection } from '../../../../../../lib/mongodb';
+import { getSelectionProcessesCollection, getProcessRegistrationsCollection, getProcessResultsCollection } from '../../../../../../lib/mongodb';
+import { processScope } from '../../../../../../lib/selection-results';
 import { validateProcess } from '../../../../../../lib/site-schema';
 import { toObjectId } from '../../../../../../lib/catalog-store';
 import { withCoverImageId, missingUploads, settleUploads } from '../../../../../../lib/site-store';
@@ -92,6 +93,9 @@ export async function DELETE(request, { params }) {
         const result = await collection.deleteOne({ _id });
         if (!result.deletedCount) return notFound();
         await (await getProcessRegistrationsCollection()).deleteMany({ processId: params.id });
+        // Its Selection Results (round lists, scores, timetable) go with it —
+        // they were matched to the registrations just deleted.
+        await (await getProcessResultsCollection()).deleteMany({ scope: processScope(params.id) });
         await deleteProcessFiles(params.id);
         await settleUploads([], [doc, doc.draft?.form].filter(Boolean));
         siteChanged();

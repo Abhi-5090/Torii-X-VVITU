@@ -171,6 +171,32 @@ save is refused. VVITU's internal results module (Admin → AI Ready Engineer Re
   cards show how many students registered on the programme's intake (links to its
   analytics; `registered` per intake in `GET /api/admin/catalog`).
 
+### Selection Results for every process (2026-12-30)
+
+Admin → **Selection Results** (`/admin/selection-results`, was "AI Ready Engineer Results")
+now works for **every selection process**, not only the AI Ready Engineers hostel roster.
+A picker at the top lists every process from Admin → Website (ongoing ones — registrations
+open / opening soon — first) and the roster's academic years; the pick is kept in
+`?scope=`. Everything else on the page is unchanged: round lists (paste or Excel, preview,
+replace / add), star scoring with remarks, the interview timetable and panel view, Excel
+export and the sample template.
+
+- **One string, the scope**, travels as `year` on every `/api/admin/selection/*` call:
+  `'2026-27'` (hostel roster, rounds = `SELECTION_ROUNDS`) or `'p-<processId>'` (rounds =
+  that process's **stages**, named from their titles; students = whoever **registered** on
+  its form). `lib/results-scope.js` is the only place that knows the difference
+  (`resolveScope`, `listScopes`); both stores take a scope and ask it for the collection,
+  filter, rounds, `lookup` and `ensure`.
+- **Where results live**: the roster's stay on `vvitu_hostel_roster` as before; a process's
+  go to `vvitu_process_results` (one doc per student per process, `uniq_scope_rollKey`),
+  identity copied from the registration on every write. Both use `results.<scope>.…`.
+  Deleting a process deletes its results.
+- **The scored stage**: the stage whose title says "interview", or the admin's choice in the
+  scoring card (`PUT /api/admin/selection`, stored in `vvitu_settings`
+  `selection-results-scoring`; "No stage is scored" hides scoring). The roster's is fixed.
+- A process can be picked once it has a registration form (or kept registrations) and has
+  stages; others are listed greyed with the reason.
+
 ### The admin panel is LIVE (restored 2026-10-26)
 
 It was parked in Next.js private folders (`app/_admin`, `app/api/_admin`) for the
@@ -587,6 +613,7 @@ Database `vvitu` (override with `MONGODB_DB`). Collections (the selection-result
 | `vvitu_catalog_images` | Uploaded catalogue pictures as Buffers (`attached` once saved into a record) | `idx_attached_created` |
 | `vvitu_selection_processes` | Selection processes (`key`, `name`, `subtitle`, `intro`, `cover`, `attachments`, `visible`, `steps[]` (each may carry `results`), `registration`, `draft`, `unpublished`, `order`) | `uniq_key`, `idx_order` |
 | `vvitu_process_registrations` | Registrations for a process's own form (`answers`, `uniqueKeys`) | `idx_process_created`, `uniq_registrationId`, `uniq_uniqueKeys` |
+| `vvitu_process_results` | Selection Results for a process: round lists, scores, timetable per student (`scope: 'p-<id>'`) | `uniq_scope_rollKey`, `idx_scope_name` |
 | `vvitu_eligibility_lists` / `_rows` | Uploaded eligibility and stage-results sheets, rows by roll number | `idx_list_usn`, `idx_list_order` |
 | `vvitu_registration_files` · `vvitu_site_files` | Students' uploads · attachment PDFs (Buffers; unattached swept after a day) | `idx_attached_created` |
 | `vvitu_settings` | Small keyed docs — `events-builtins` records which built-ins were seeded, so a deleted one never returns; `site-header` holds the header buttons | — |

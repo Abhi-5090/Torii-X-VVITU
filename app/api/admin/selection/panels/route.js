@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../../lib/dashboard-auth';
-import { isValidYear } from '../../../../../lib/selection-results';
+import { isValidScope } from '../../../../../lib/selection-results';
 import { resolveLimit, PANEL_SORT_KEYS, PANEL_STATUSES, isValidDate } from '../../../../../lib/interview-panels';
 import { panelOverview, listPanelists } from '../../../../../lib/interview-panels-store';
 
@@ -33,7 +33,7 @@ export async function GET(request) {
 
     const params = request.nextUrl.searchParams;
     const year = params.get('year') || '';
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
 
     const day = params.get('day') || '';
     if (day && !isValidDate(day)) return NextResponse.json({ success: false, message: 'Bad day filter.' }, { status: 400 });
@@ -60,6 +60,7 @@ export async function GET(request) {
         const [overview, panelists] = await Promise.all([panelOverview(year, opts), listPanelists(year)]);
         return NextResponse.json({ success: true, ...overview, panelists, sort: opts.sort, status: opts.status });
     } catch (error) {
+        if (error.gone) return NextResponse.json({ success: false, message: error.message }, { status: 404 });
         console.error('[admin/selection/panels] load failed:', error);
         return NextResponse.json({ success: false, message: 'Could not load the panel view.' }, { status: 500 });
     }

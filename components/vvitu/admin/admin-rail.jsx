@@ -20,7 +20,7 @@ import { IconHome, IconMegaphone, IconLogout, IconAward, IconGlobe } from '../da
 export const MODULES = [
     { key: 'home', href: '/admin', label: 'Overview', short: 'Home', hint: 'Every module at a glance', Icon: IconHome, exact: true },
     { key: 'analytics', href: '/admin/analytics', label: 'Analytics', short: 'Stats', hint: 'Registrations by program', Icon: IconChart },
-    { key: 'selection', href: '/admin/selection-results', label: 'AI Ready Engineer Results', short: 'Results', hint: 'Round lists & interview scores', Icon: IconAward },
+    { key: 'selection', href: '/admin/selection-results', label: 'Selection Results', short: 'Results', hint: 'Every process · round lists & interview scores', Icon: IconAward },
     // Website holds every home-page section in page order — Who We Are,
     // Programs, Courses, Selection Process, Events and Team are tabs inside it
     // (components/vvitu/admin/website/website-page.jsx), not modules here.
