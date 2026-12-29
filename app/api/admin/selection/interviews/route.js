@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../../lib/dashboard-auth';
-import { isValidYear, isValidScore, normaliseRoll, isValidRemarks, MAX_REMARKS } from '../../../../../lib/selection-results';
+import { isValidScope, isValidScore, normaliseRoll, isValidRemarks, MAX_REMARKS } from '../../../../../lib/selection-results';
 import { MAX_PANELIST } from '../../../../../lib/interview-panels';
 import { interviewCandidates, saveInterviewScore } from '../../../../../lib/selection-results-store';
 import { listPanelists } from '../../../../../lib/interview-panels-store';
@@ -19,11 +19,12 @@ export async function GET(request) {
         return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
     const year = request.nextUrl.searchParams.get('year') || '';
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
     try {
         const [students, panelists] = await Promise.all([interviewCandidates(year), listPanelists(year)]);
         return NextResponse.json({ success: true, year, students, panelists });
     } catch (error) {
+        if (error.gone) return NextResponse.json({ success: false, message: error.message }, { status: 404 });
         console.error('[admin/selection/interviews] list failed:', error);
         return NextResponse.json({ success: false, message: 'Could not load the interview list.' }, { status: 500 });
     }
@@ -67,7 +68,7 @@ export async function PUT(request) {
     const remarks = body?.remarks;
     const scoredBy = body?.scoredBy;
 
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
     if (!rollKey) return NextResponse.json({ success: false, message: 'Pick a student.' }, { status: 400 });
     if (!isValidScore(coding) || !isValidScore(communication)) {
         return NextResponse.json({ success: false, message: 'Give both scores, 1 to 5 stars each.' }, { status: 400 });
@@ -88,12 +89,13 @@ export async function PUT(request) {
         const score = await saveInterviewScore({ year, rollKey, coding, communication, remarks, scoredBy });
         if (!score) {
             return NextResponse.json(
-                { success: false, message: `That student is not on the ${year} interview list.` },
+                { success: false, message: 'That student is not on the interview list.' },
                 { status: 404 }
             );
         }
         return NextResponse.json({ success: true, rollKey, score });
     } catch (error) {
+        if (error.gone) return NextResponse.json({ success: false, message: error.message }, { status: 404 });
         console.error('[admin/selection/interviews] save failed:', error);
         return NextResponse.json({ success: false, message: 'Could not save the score.' }, { status: 500 });
     }

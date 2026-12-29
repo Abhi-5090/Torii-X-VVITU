@@ -6,7 +6,7 @@ import { useAdmin } from './admin-context';
 import Segmented from '../dashboard/coding/segmented';
 import { IconRefresh, IconUpload, IconSearch, IconClose, IconStar, IconCheckCircle, IconDownload } from '../dashboard/dashboard-icons';
 import { formatDateTime } from '../dashboard/coding/coding-theme';
-import { SELECTION_ROUNDS, INTERVIEW_ROUND, MAX_STARS, SCORE_FIELDS, MAX_REMARKS, roundByKey } from '../../../lib/selection-results';
+import { MAX_STARS, SCORE_FIELDS, MAX_REMARKS, NO_SCORING } from '../../../lib/selection-results';
 import { formatDate, formatSlot } from '../../../lib/interview-panels';
 
 // Step 3 is a monitoring surface most visitors to this page never open — they
@@ -20,19 +20,25 @@ const PanelsView = dynamic(() => import('./selection/panels-view'), {
     loading: () => <p className="sr-roster__empty">Loading the panel view…</p>
 });
 
-// The AI Ready Engineers results module. Two jobs on one page, both scoped to the
-// academic year picked in the top bar:
+// The Selection Results module. It started as the AI Ready Engineers page (one
+// academic year of the hostel roster at a time) and now covers every selection
+// process too: the picker at the top lists the roster's academic years and
+// every process from Admin → Website, and whichever is picked decides the
+// rounds (a process's own stages) and the students (whoever registered on its
+// form) — lib/results-scope.js. Two jobs on one page, both for what is picked:
 //
-//   1. Round lists — upload the roll numbers for one selection stage (Demo Test …
-//      Final Shortlist). Preview first, then commit; the preview is the only real
-//      check that the right file went against the right round.
+//   1. Round lists — upload the roll numbers for one selection stage. Preview
+//      first, then commit; the preview is the only real check that the right
+//      file went against the right round.
 //   2. Interview scores — find a student on the interview list by name or roll
 //      number, give them 1-5 stars for coding and for communication, and
 //      optionally write a remark (what the stars cannot say: "suspected
 //      cheating", "strong fundamentals").
 //
-// Everything is written onto the student's own document in vvitu_hostel_roster
-// (see lib/selection-results.js for the layout).
+// For the roster everything is written onto the student's own document in
+// vvitu_hostel_roster; for a process, onto vvitu_process_results (same layout —
+// see lib/selection-results.js). `year` throughout is that pick: '2026-27' or
+// 'p-<processId>'.
 
 const num = (v) => Number(v || 0).toLocaleString('en-IN');
 
@@ -53,7 +59,7 @@ async function call(url, options, unauthorized) {
 
 export default function SelectionResultsPage() {
     const { unauthorized } = useAdmin();
-    const [years, setYears] = useState([]);
+    const [scopes, setScopes] = useState([]);
     const [year, setYear] = useState('');
     const [summary, setSummary] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -66,9 +72,15 @@ export default function SelectionResultsPage() {
             try {
                 const q = wanted ? `?year=${encodeURIComponent(wanted)}` : '';
                 const json = await call(`/api/admin/selection${q}`, {}, unauthorized);
-                setYears(json.years || []);
+                setScopes(json.scopes || []);
                 setYear(json.year || '');
                 setSummary(json.summary);
+                // Remember the pick in the address, so a refresh or a shared link
+                // opens the same process.
+                const url = new URL(window.location.href);
+                if (json.year) url.searchParams.set('scope', json.year);
+                else url.searchParams.delete('scope');
+                window.history.replaceState(null, '', url);
             } catch (e) {
                 setError(e.message);
             } finally {
@@ -79,8 +91,13 @@ export default function SelectionResultsPage() {
     );
 
     useEffect(() => {
-        load();
+        const asked = new URLSearchParams(window.location.search).get('scope');
+        load(asked || undefined);
     }, [load]);
+
+    const interviewRound = summary?.interviewRound || null;
+    const rounds = summary?.roundDefs || [];
+    const picked = scopes.find((x) => x.key === year) || null;
 
     // Bumped after an interview-list upload, so the scoring panel refetches.
     const [interviewVersion, setInterviewVersion] = useState(0);
@@ -93,7 +110,7 @@ export default function SelectionResultsPage() {
 
     const onCommitted = (round) => {
         load(year);
-        if (round === INTERVIEW_ROUND) {
+        if (round === interviewRound) {
             setInterviewVersion((v) => v + 1);
             setPanelVersion((v) => v + 1);
         }
@@ -111,34 +128,20 @@ export default function SelectionResultsPage() {
                         height="240"
                     />
                     <div className="cp-topbar__titles">
-                        <h1 className="cp-topbar__title">AI Ready Engineers Results</h1>
-                        <p className="cp-topbar__sub">Round-by-round shortlists and one-on-one interview scores · hostel roster</p>
+                        <h1 className="cp-topbar__title">Selection Results</h1>
+                        <p className="cp-topbar__sub">
+                            {picked ? `${picked.label} · ${picked.sub}` : 'Round-by-round shortlists and interview scores, for any selection process'}
+                        </p>
                     </div>
                 </div>
                 <div className="cp-topbar__actions">
-                    <label className="sr-year">
-                        <span className="sr-year__label">Academic year</span>
-                        <select
-                            className="sr-year__select"
-                            value={year}
-                            onChange={(e) => load(e.target.value)}
-                            disabled={!years.length || loading}
-                        >
-                            {!years.length && <option value="">—</option>}
-                            {years.map((y) => (
-                                <option key={y} value={y}>
-                                    {y}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    {/* The whole year as one workbook: a funnel sheet plus one sheet per round. */}
+                    {/* Everything picked as one workbook: a funnel sheet plus one sheet per round. */}
                     {year && (
                         <a
                             className="cp-btn cp-btn--ghost cp-btn--compact sr-export"
                             href={`/api/admin/selection/export?year=${encodeURIComponent(year)}`}
                             download
-                            aria-label={`Export all ${year} rounds to Excel`}
+                            aria-label={`Export all ${picked?.label || year} rounds to Excel`}
                         >
                             <IconDownload /> <span className="cp-btn__text">Export all rounds</span>
                         </a>
@@ -164,25 +167,37 @@ export default function SelectionResultsPage() {
                 </p>
             )}
 
-            {!loading && !error && !years.length && (
+            {scopes.length > 0 && <ScopePicker scopes={scopes} value={year} busy={loading} onPick={(k) => k !== year && load(k)} />}
+
+            {!loading && !error && !scopes.some((x) => x.selectable) && (
                 <p className="cp-alert cp-alert--warn">
-                    The hostel roster is empty, so there is no academic year to record results against. Seed it first with
-                    <code> scripts/seed-hostel-roster.mjs</code>.
+                    Nothing to record results for yet. Add a registration form to a selection process (Admin → Website → Selection
+                    Process), or seed the AI Ready Engineers hostel roster with <code>scripts/seed-hostel-roster.mjs</code>.
                 </p>
             )}
 
-            {year && (
-                <div className="sr-stack">
+            {year && summary && summary.year === year && !rounds.length && (
+                <p className="cp-alert cp-alert--warn">This process has no stages yet. Add them in Admin → Website → Selection Process.</p>
+            )}
+
+            {year && summary && summary.year === year && rounds.length > 0 && (
+                <div className="sr-stack" key={year}>
                     <RoundLists
                         year={year}
+                        rounds={rounds}
+                        interviewRound={interviewRound}
                         summary={summary}
                         unauthorized={unauthorized}
                         onCommitted={onCommitted}
                         panelVersion={panelVersion}
                     />
                     <InterviewScores
-                        key={`${year}:${interviewVersion}`}
+                        key={`${year}:${interviewRound}:${interviewVersion}`}
                         year={year}
+                        summary={summary}
+                        rounds={rounds}
+                        interviewRound={interviewRound}
+                        onScoringChanged={(next) => setSummary(next)}
                         unauthorized={unauthorized}
                         onScored={() => {
                             load(year);
@@ -195,10 +210,100 @@ export default function SelectionResultsPage() {
     );
 }
 
+// ── What the results are for ────────────────────────────────────────────────
+
+// The registration form's state right now, in the words the Website tab uses.
+const STATE_TEXT = {
+    open: 'Registrations open',
+    hold: 'Opens soon',
+    closed: 'Registrations closed',
+    off: 'No registration form',
+    roster: 'Hostel roster'
+};
+// Ongoing first: a process taking registrations, then one about to, then the rest.
+const STATE_ORDER = { open: 0, hold: 1, closed: 2, off: 3 };
+
+/**
+ * Every selection process (and the AI Ready Engineers roster years) as cards to
+ * click. A process can be picked once it has a registration form — results are
+ * matched to the students who registered — and the rest stay visible, greyed,
+ * with the reason, so nobody wonders where a process went.
+ */
+function ScopePicker({ scopes, value, busy, onPick }) {
+    const processes = scopes
+        .filter((x) => x.kind === 'process')
+        .map((x, i) => ({ ...x, i }))
+        .sort((a, b) => Number(b.selectable) - Number(a.selectable) || (STATE_ORDER[a.state] ?? 9) - (STATE_ORDER[b.state] ?? 9) || a.i - b.i);
+    const roster = scopes.filter((x) => x.kind === 'roster');
+
+    const card = (x) => {
+        const active = x.key === value;
+        return (
+            <button
+                key={x.key}
+                type="button"
+                data-scope={x.key}
+                role="radio"
+                aria-checked={active}
+                disabled={!x.selectable || busy}
+                className={`sr-pick${active ? ' is-active' : ''}${x.selectable ? '' : ' is-off'}`}
+                onClick={() => onPick(x.key)}
+                title={x.selectable ? undefined : x.reason}
+            >
+                <span className={`sr-pick__state is-${x.state}`}>
+                    <i aria-hidden="true" />
+                    {STATE_TEXT[x.state] || x.state}
+                </span>
+                <span className="sr-pick__name">{x.kind === 'roster' ? `${x.label} · ${x.key}` : x.label}</span>
+                <span className="sr-pick__meta">
+                    {x.selectable
+                        ? x.kind === 'roster'
+                            ? `${x.stages} rounds · ${x.sub}`
+                            : `${num(x.registered)} registered · ${x.stages} stage${x.stages === 1 ? '' : 's'}${x.onLists ? ` · ${num(x.onLists)} on lists` : ''}`
+                        : x.reason}
+                </span>
+                {x.kind === 'process' && <span className="sr-pick__sub">{x.sub}</span>}
+            </button>
+        );
+    };
+
+    return (
+        <section className="sr-card sr-picker" aria-labelledby="sr-picker-title">
+            <div className="sr-card__head">
+                <div>
+                    <p className="sr-card__eyebrow">Results for</p>
+                    <h2 id="sr-picker-title" className="sr-card__title">
+                        Pick a selection process
+                    </h2>
+                    <p className="sr-card__sub">
+                        Every process from Admin → Website is here. Its stages become the round lists below, and only students who
+                        registered for it can be put on them.
+                    </p>
+                </div>
+            </div>
+            {processes.length > 0 && (
+                <div className="sr-picks" role="radiogroup" aria-label="Selection processes">
+                    {processes.map(card)}
+                </div>
+            )}
+            {roster.length > 0 && (
+                <>
+                    <p className="sr-picker__group">AI Ready Engineers · hostel roster</p>
+                    <div className="sr-picks" role="radiogroup" aria-label="AI Ready Engineers academic years">
+                        {roster.map(card)}
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}
+
 // ── 1. Round lists ──────────────────────────────────────────────────────────
 
-function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) {
-    const [round, setRound] = useState(SELECTION_ROUNDS[0].key);
+function RoundLists({ year, rounds, interviewRound, summary, unauthorized, onCommitted, panelVersion }) {
+    // The page is re-mounted per pick (key={year}). Open on the first stage that
+    // shortlists anyone — nobody is "selected" at an orientation or at registration.
+    const [round, setRound] = useState(() => (rounds.find((r) => !/orientation|registration/i.test(r.label)) || rounds[0]).key);
     const [mode, setMode] = useState('replace');
     const [text, setText] = useState('');
     const [file, setFile] = useState(null);
@@ -211,7 +316,8 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
     const fileRef = useRef(null);
 
     const counts = useMemo(() => Object.fromEntries((summary?.rounds || []).map((r) => [r.key, r])), [summary]);
-    const def = roundByKey(round);
+    const def = rounds.find((r) => r.key === round) || rounds[0];
+    const isProcess = summary?.kind === 'process';
 
     // Any change to the input invalidates the preview — committing must never
     // write something other than what was just shown.
@@ -273,20 +379,25 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
                         Round lists
                     </h2>
                     <p className="sr-card__sub">
-                        Upload the roll numbers for one stage of the selection. Only students on the {year} hostel roster are
-                        recorded; anything else is listed back to you.
+                        Pick a stage, then upload the roll numbers of the students on its list. Only {summary?.populationLabel || 'known students'}{' '}
+                        are recorded; anything else is listed back to you.
                     </p>
                 </div>
                 {summary && (
                     <p className="sr-card__meta">
-                        <strong>{num(summary.roster)}</strong> on the {year} roster
+                        <strong>{num(summary.roster)}</strong> {isProcess ? 'registered' : `on the ${year} roster`}
+                        {summary.withoutRoll > 0 && (
+                            <small className="sr-card__meta-note">
+                                {num(summary.withoutRoll)} registration{summary.withoutRoll === 1 ? '' : 's'} without a roll number can’t be matched
+                            </small>
+                        )}
                     </p>
                 )}
             </div>
 
             {/* The funnel: one tile per round, its list size, and which one is being uploaded. */}
             <div className="sr-rounds" role="radiogroup" aria-label="Round to upload">
-                {SELECTION_ROUNDS.map((r, i) => {
+                {rounds.map((r, i) => {
                     const c = counts[r.key];
                     const active = r.key === round;
                     return (
@@ -296,6 +407,7 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
                             role="radio"
                             aria-checked={active}
                             className={`sr-round${active ? ' is-active' : ''}${c?.count ? ' has-list' : ''}`}
+                            title={r.label}
                             onClick={() => {
                                 setRound(r.key);
                                 reset();
@@ -315,7 +427,7 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
                 plain list: it is the same students with the same columns plus
                 panel, slot, who scored them and their remarks, so showing both
                 meant maintaining — and reading — the same table twice. */}
-            {round === INTERVIEW_ROUND ? (
+            {round === interviewRound ? (
                 <PanelsView
                     key={`${year}:${listVersion}:${panelVersion}`}
                     year={year}
@@ -324,7 +436,7 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
                     embedded
                 />
             ) : (
-                <RoundStudents key={`${year}:${round}`} year={year} round={round} version={listVersion} unauthorized={unauthorized} />
+                <RoundStudents key={`${year}:${round}`} year={year} def={def} interviewRound={interviewRound} version={listVersion} unauthorized={unauthorized} />
             )}
 
             <div className="sr-upload">
@@ -335,7 +447,7 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
                     </div>
                     <a
                         className="cp-btn cp-btn--ghost cp-btn--compact sr-upload__template"
-                        href={`/api/admin/selection/rounds/template?round=${encodeURIComponent(round)}`}
+                        href={`/api/admin/selection/rounds/template?year=${encodeURIComponent(year)}&round=${encodeURIComponent(round)}`}
                         download
                     >
                         <IconDownload /> <span>Sample Excel</span>
@@ -431,7 +543,7 @@ function RoundLists({ year, summary, unauthorized, onCommitted, panelVersion }) 
 
                 {done && (
                     <p className="cp-alert cp-alert--good" role="status">
-                        Saved. {roundByKey(done.round).label} for {done.year} now lists <strong>{num(done.total)}</strong> student
+                        Saved. {(rounds.find((r) => r.key === done.round) || def).label} now lists <strong>{num(done.total)}</strong> student
                         {done.total === 1 ? '' : 's'} ({num(done.added)} added{done.removed ? `, ${num(done.removed)} taken off` : ''}).
                     </p>
                 )}
@@ -522,7 +634,9 @@ function UploadPreview({ preview }) {
 
             {plan.notFound.length > 0 && (
                 <details className="cp-alert cp-alert--error" open={plan.notFound.length <= 10}>
-                    <summary>{num(plan.notFound.length)} not on the hostel roster — skipped</summary>
+                    <summary>
+                        {num(plan.notFound.length)} {plan.kind === 'process' ? 'did not register for this process' : 'not on the hostel roster'} — skipped
+                    </summary>
                     <p className="sr-codes">{plan.notFound.join(', ')}</p>
                 </details>
             )}
@@ -576,7 +690,8 @@ function UploadPreview({ preview }) {
 
 const fold = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-function InterviewScores({ year, unauthorized, onScored }) {
+function InterviewScores({ year, summary, rounds, interviewRound, onScoringChanged, unauthorized, onScored }) {
+    const ivDef = rounds.find((r) => r.key === interviewRound) || null;
     const [students, setStudents] = useState(null);
     const [panelists, setPanelists] = useState([]);
     const [error, setError] = useState('');
@@ -588,6 +703,10 @@ function InterviewScores({ year, unauthorized, onScored }) {
 
     const fetchList = useCallback(async () => {
         setError('');
+        if (!interviewRound) {
+            setStudents([]);
+            return;
+        }
         try {
             const json = await call(`/api/admin/selection/interviews?year=${encodeURIComponent(year)}`, {}, unauthorized);
             setStudents(json.students);
@@ -595,11 +714,50 @@ function InterviewScores({ year, unauthorized, onScored }) {
         } catch (e) {
             setError(e.message);
         }
-    }, [year, unauthorized]);
+    }, [year, interviewRound, unauthorized]);
 
     useEffect(() => {
         fetchList();
     }, [fetchList]);
+
+    // A process chooses which of its stages is scored (the AI Ready Engineers
+    // roster's is fixed). '' = automatic: the stage named "interview".
+    const [scoringBusy, setScoringBusy] = useState(false);
+    const chooseScoring = async (value) => {
+        setScoringBusy(true);
+        setError('');
+        try {
+            const json = await call(
+                '/api/admin/selection',
+                { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ year, interviewRound: value }) },
+                unauthorized
+            );
+            onScoringChanged(json.summary);
+        } catch (e) {
+            setError(e.message);
+        } finally {
+            setScoringBusy(false);
+        }
+    };
+    const scoringPicker = summary?.kind === 'process' && (
+        <label className="sr-scored">
+            <span className="sr-scored__label">Scored stage</span>
+            <select
+                className="sr-scored__select"
+                value={summary.scoringChoice || ''}
+                disabled={scoringBusy}
+                onChange={(e) => chooseScoring(e.target.value)}
+            >
+                <option value="">Automatic{summary.scoringChoice ? '' : ivDef ? ` — ${ivDef.short}` : ' — none found'}</option>
+                {rounds.map((r) => (
+                    <option key={r.key} value={r.key}>
+                        {r.label}
+                    </option>
+                ))}
+                <option value={NO_SCORING}>No stage is scored</option>
+            </select>
+        </label>
+    );
 
     // Name matches on every word typed ("sai red" finds "Sai Kumar Reddy"); roll
     // matches on the folded roll number, so dashes and case don't matter.
@@ -657,12 +815,14 @@ function InterviewScores({ year, unauthorized, onScored }) {
                 <div>
                     <p className="sr-card__eyebrow">Step 2</p>
                     <h2 id="sr-iv-title" className="sr-card__title">
-                        One-on-one interview scores
+                        {ivDef ? `Scores · ${ivDef.short}` : 'Interview scores'}
                     </h2>
                     <p className="sr-card__sub">
-                        Search the students qualified for the interview, then give each a coding and a communication score out
-                        of {MAX_STARS} stars.
+                        {ivDef
+                            ? `Search the students on the ${ivDef.label} list, then give each a coding and a communication score out of ${MAX_STARS} stars.`
+                            : 'Pick the stage whose students are scored with stars — usually the interview.'}
                     </p>
+                    {scoringPicker}
                 </div>
                 {students && total > 0 && (
                     <div className="sr-progress" aria-label={`${scored} of ${total} scored`}>
@@ -685,10 +845,18 @@ function InterviewScores({ year, unauthorized, onScored }) {
                 </p>
             )}
 
-            {students && total === 0 && (
+            {!interviewRound && (
                 <p className="cp-alert cp-alert--warn">
-                    Nobody is on the {year} interview list yet. Upload it above — choose <strong>Interview</strong> in the round
-                    lists — and the students will be searchable here.
+                    {summary?.scoringChoice === NO_SCORING
+                        ? 'No stage of this process is scored.'
+                        : 'No stage of this process is named “interview”, so nothing is scored yet. Choose the scored stage above.'}
+                </p>
+            )}
+
+            {interviewRound && students && total === 0 && (
+                <p className="cp-alert cp-alert--warn">
+                    Nobody is on the {ivDef?.short || 'interview'} list yet. Upload it above — choose <strong>{ivDef?.short || 'Interview'}</strong>{' '}
+                    in the round lists — and the students will be searchable here.
                 </p>
             )}
 
@@ -762,7 +930,7 @@ function InterviewScores({ year, unauthorized, onScored }) {
                 </div>
             )}
 
-            {!students && !error && <p className="sr-iv__empty">Loading the interview list…</p>}
+            {interviewRound && !students && !error && <p className="sr-iv__empty">Loading the interview list…</p>}
         </section>
     );
 }
@@ -977,9 +1145,9 @@ function ScoreForm({ year, student, panelists, unauthorized, onSaved, onClose })
 
 const GENDER_SHORT = { Male: 'M', Female: 'F' };
 
-function RoundStudents({ year, round, version, unauthorized }) {
-    const def = roundByKey(round);
-    const isInterview = round === INTERVIEW_ROUND;
+function RoundStudents({ year, def, interviewRound, version, unauthorized }) {
+    const round = def.key;
+    const isInterview = round === interviewRound;
     const [students, setStudents] = useState(null);
     const [error, setError] = useState('');
     const [query, setQuery] = useState('');
@@ -1084,7 +1252,7 @@ function RoundStudents({ year, round, version, unauthorized }) {
 
             {students && total === 0 && (
                 <p className="sr-roster__empty">
-                    No {def.short} list for {year} yet. Upload it below — the sample Excel shows the format.
+                    No {def.short} list yet. Upload it below — the sample Excel shows the format.
                 </p>
             )}
 

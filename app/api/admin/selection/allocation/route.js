@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isAuthenticated } from '../../../../../lib/dashboard-auth';
-import { isValidYear, UPLOAD_MODES } from '../../../../../lib/selection-results';
+import { isValidScope, UPLOAD_MODES } from '../../../../../lib/selection-results';
 import {
     readAllocationInput,
     planAllocationUpload,
@@ -56,7 +56,7 @@ export async function POST(request) {
     const rawFile = form.get('file');
     const file = rawFile && typeof rawFile.arrayBuffer === 'function' && rawFile.size ? rawFile : null;
 
-    if (!isValidYear(year)) return NextResponse.json({ success: false, message: 'Pick an academic year.' }, { status: 400 });
+    if (!isValidScope(year)) return NextResponse.json({ success: false, message: 'Pick a process or an academic year.' }, { status: 400 });
     if (!UPLOAD_MODES.includes(mode)) return NextResponse.json({ success: false, message: 'Unknown upload mode.' }, { status: 400 });
     if (!file) return NextResponse.json({ success: false, message: 'Attach the allocation sheet.' }, { status: 400 });
     if (file.size > MAX_BYTES) {
@@ -100,7 +100,7 @@ export async function POST(request) {
             return NextResponse.json(
                 {
                     success: false,
-                    message: `None of the ${plan.received} roll number(s) are on the ${year} hostel roster. Check the academic year and the sheet.`,
+                    message: `None of the ${plan.received} roll number(s) are on the ${plan.populationLabel}. Check what is picked at the top, and the sheet.`,
                     plan: publicAllocationPlan(plan),
                     parse
                 },
@@ -113,6 +113,7 @@ export async function POST(request) {
         const result = await applyAllocationUpload(plan);
         return NextResponse.json({ success: true, dryRun: false, plan: publicAllocationPlan(plan), parse, result });
     } catch (error) {
+        if (error.gone) return NextResponse.json({ success: false, message: error.message }, { status: 404 });
         console.error('[admin/selection/allocation] upload failed:', error);
         return NextResponse.json({ success: false, message: 'Could not save the timetable. Nothing was changed.' }, { status: 500 });
     }

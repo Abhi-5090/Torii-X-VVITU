@@ -13231,18 +13231,6 @@
   touch-action: pan-y;
 }
 
-// The glow round the front face: a conic gradient whose angle turns, blurred.
-.vvitu-annx .vvitu-annx-halo {
-  position: absolute;
-  inset: -6px;
-  border-radius: 26px;
-  pointer-events: none;
-  background: conic-gradient(from var(--annx-angle), var(--vvitu-primary), var(--vvitu-tertiary), var(--vvitu-star), var(--vvitu-secondary), var(--vvitu-primary));
-  filter: blur(14px);
-  opacity: 0.85;
-  animation: annx-halo 4s linear infinite;
-}
-
 @keyframes annx-halo {
   to { --annx-angle: 360deg; }
 }
@@ -13261,27 +13249,72 @@
   will-change: transform;
 }
 
+// A face is only a transparent slot on the prism — nothing of it is drawn.
+// What turns is the FRAME inside it: cut to the poster's own shape (--annx-cr,
+// or --annx-cr-m on phones, set per poster by the component) and centred, so a
+// flip shows the poster, its shadow and its glow and never a coloured
+// rectangle behind them.
 .vvitu-annx .vvitu-annx-face {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+}
 
-  // The faces turned away are shaded, so the prism reads as a solid.
+.vvitu-annx .vvitu-annx-frame {
+  --annx-card-r: var(--annx-cr, var(--annx-ratio));
+  --annx-card-w: min(var(--annx-face-w), calc(var(--annx-face-h) * var(--annx-card-r)));
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--annx-card-w);
+  height: calc(var(--annx-card-w) / var(--annx-card-r));
+  transform: translate(-50%, -50%);
+
+  @media (max-width: 600px) {
+    --annx-card-r: var(--annx-cr-m, var(--annx-cr, var(--annx-ratio)));
+  }
+
+  // The faces turned away are shaded, so the prism reads as a solid — the
+  // shade is the poster's shape, not the face's.
   &::after {
     content: '';
     position: absolute;
     inset: 0;
+    z-index: 3;
     border-radius: 20px;
     background: var(--vvitu-ann-shade);
     opacity: 1;
     pointer-events: none;
     transition: opacity 0.9s ease;
   }
-  &.is-front::after { opacity: 0; }
 }
 
-.vvitu-annx.is-single .vvitu-annx-face::after { display: none; }
+.vvitu-annx .vvitu-annx-face.is-front .vvitu-annx-frame::after { opacity: 0; }
+.vvitu-annx.is-single .vvitu-annx-frame::after { display: none; }
+
+// The glow: a conic gradient whose angle turns, blurred, hugging the poster and
+// turning with it. It goes out as soon as a turn starts and lights up again
+// once the next poster has landed, so the turn itself is just the poster and
+// its shadow.
+.vvitu-annx .vvitu-annx-glow {
+  position: absolute;
+  inset: -6px;
+  border-radius: 26px;
+  pointer-events: none;
+  background: conic-gradient(from var(--annx-angle), var(--vvitu-primary), var(--vvitu-tertiary), var(--vvitu-star), var(--vvitu-secondary), var(--vvitu-primary));
+  filter: blur(14px);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.vvitu-annx .vvitu-annx-face.is-front .vvitu-annx-glow {
+  opacity: 0.85;
+  transition: opacity 0.45s ease 0.75s;
+  animation: annx-halo 4s linear infinite;
+}
+
+.vvitu-annx.is-single .vvitu-annx-face .vvitu-annx-glow { transition: none; }
 
 // ── One announcement ──
 .vvitu-annx .vvitu-annx-card {
@@ -13289,8 +13322,11 @@
   inset: 0;
   overflow: hidden;
   border-radius: 20px;
-  background: var(--vvitu-darker-gray);
+  background: transparent;
   box-shadow: var(--vvitu-ann-shadow);
+
+  // Saved before posters carried their size: the 3:4 frame, poster on a blur.
+  &.has-backdrop { background: var(--vvitu-darker-gray); }
 }
 
 .vvitu-annx .vvitu-annx-backdrop {
@@ -13500,12 +13536,12 @@
   transition: opacity 0.3s ease;
 
   &.is-front { opacity: 1; }
-  &::after { display: none; }
+  .vvitu-annx-frame::after { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vvitu-annx .vvitu-annx-spot,
-  .vvitu-annx .vvitu-annx-halo,
+  .vvitu-annx .vvitu-annx-glow,
   .vvitu-annx .vvitu-annx-badge-icon,
   .vvitu-annx .vvitu-annx-badge-icon i { animation: none; }
   .vvitu-annx .vvitu-annx-badge-icon i { display: none; }

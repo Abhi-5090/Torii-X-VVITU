@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { isAuthenticated } from '../../../../../../lib/dashboard-auth';
-import { roundByKey, SELECTION_ROUNDS } from '../../../../../../lib/selection-results';
+import { roundByKey, SELECTION_ROUNDS, isValidScope } from '../../../../../../lib/selection-results';
+import { resolveScope } from '../../../../../../lib/results-scope';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -14,7 +15,7 @@ const STRIPE = 'FFFFF3EF';
 const MUTED = 'FF64748B';
 
 /**
- * GET ?round= — a sample workbook showing the format a round's list should be
+ * GET ?year=&round= — a sample workbook showing the format a round's list should be
  * sent in. Generated rather than shipped from public/ because .gitignore blocks
  * every .xlsx (§8.10), and generating it keeps the headers in step with what
  * readRollInput() actually recognises.
@@ -29,13 +30,20 @@ export async function GET(request) {
     if (!isAuthenticated(request)) {
         return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
-    const round = roundByKey(request.nextUrl.searchParams.get('round') || '') || SELECTION_ROUNDS[0];
+    // `year` is the scope; a process's own stage names go on the sheet. Without
+    // one (an old link) the AI Ready Engineers rounds are used, as before.
+    const year = request.nextUrl.searchParams.get('year') || '';
+    const ctx = isValidScope(year) ? await resolveScope(year) : null;
+    const rounds = ctx?.rounds?.length ? ctx.rounds : SELECTION_ROUNDS;
+    const asked = request.nextUrl.searchParams.get('round') || '';
+    const round = (ctx ? ctx.roundByKey(asked) : roundByKey(asked)) || rounds[0];
+    const who = ctx?.kind === 'process' ? `students registered for ${ctx.label}` : 'the hostel roster for the selected academic year';
 
     const wb = new ExcelJS.Workbook();
     wb.creator = 'ToriiMinds';
     wb.created = new Date();
 
-    const ws = wb.addWorksheet(round.short.slice(0, 31), { views: [{ state: 'frozen', ySplit: 1 }] });
+    const ws = wb.addWorksheet(String(round.short).replace(/[\\/?*:[\]]/g, ' ').slice(0, 31) || 'List', { views: [{ state: 'frozen', ySplit: 1 }] });
     ws.columns = [
         { header: 'S.No', key: 'sno', width: 7 },
         { header: 'Roll No', key: 'roll', width: 20, style: { numFmt: '@' } },
@@ -70,9 +78,9 @@ export async function GET(request) {
         ['• Only the "Roll No" column is required. S.No, Student Name and Branch are for your reference and are not read.'],
         ['• The header may also be "Roll Number", "Regd No", "Reg No" or "Hall Ticket No".'],
         ['• One student per row. Repeated roll numbers are counted once.'],
-        ['• Delete the three grey SAMPLE rows before uploading (if left in, they are skipped as "not on the roster").'],
+        ['• Delete the three grey SAMPLE rows before uploading (if left in, they are skipped as "not found").'],
         ['• Keep the list on the FIRST sheet. Save as .xlsx — a .csv with the same columns also works.'],
-        ['• Only students on the hostel roster for the selected academic year are recorded; the preview lists anyone else.']
+        [`• Only ${who} are recorded; the preview lists anyone else.`]
     ].forEach(([text, font]) => {
         const row = help.addRow([text]);
         if (font) row.font = font;
@@ -84,7 +92,7 @@ export async function GET(request) {
         status: 200,
         headers: {
             'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition': `attachment; filename="AI_Ready_${round.key}_list_template.xlsx"`,
+            'Content-Disposition': `attachment; filename="${ctx?.kind === 'process' ? 'Selection' : 'AI_Ready'}_${round.key}_list_template.xlsx"`,
             'Cache-Control': 'no-store'
         }
     });

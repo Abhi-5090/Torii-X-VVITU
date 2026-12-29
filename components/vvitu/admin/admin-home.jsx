@@ -103,11 +103,11 @@ export default function AdminHome() {
             href: '/admin/selection-results',
             tone: 'green',
             Icon: IconAward,
-            title: 'AI Ready Engineer Results',
-            blurb: 'Upload each round’s shortlist — Demo Test to Final Shortlist — and score the one-on-one interviews for coding and communication.',
+            title: 'Selection Results',
+            blurb: 'Pick any selection process, upload each stage’s shortlist from its registered students, and score the interviews for coding and communication.',
             stats: sel
                 ? [
-                      { label: 'Academic year', value: sel.year || 'No roster' },
+                      { label: 'Tracking', value: sel.label || 'Nothing yet' },
                       { label: 'Latest list', value: sel.stage ? `${sel.stage.label} · ${num(sel.stage.count)}` : 'None yet' },
                       { label: 'Interviews scored', value: sel.interview?.qualified ? `${num(sel.interview.scored)} / ${num(sel.interview.qualified)}` : '—' }
                   ]
